@@ -66,6 +66,10 @@ function doPost(e) {
       return jsonResponse(uploadKeyVisual_(payload));
     }
 
+    if (payload.action === 'syncBrandFolders') {
+      return jsonResponse(createAllBrandFolders());
+    }
+
     if (payload.deleteId) {
       return jsonResponse(deleteCampaign_(payload.deleteId));
     }
@@ -198,6 +202,29 @@ function uploadKeyVisual_(payload) {
   const brandFolder = getOrCreateSubfolder_(rootFolder, brandName);
   const monthFolder = getOrCreateSubfolder_(brandFolder, periodMonth);
 
+  // Jika sourceUrl sudah berupa file Drive di dalam subfolder bulan yang sama, jangan duplikasi.
+  const sourceDriveFileId = String(payload.sourceDriveFileId || '').trim();
+  if (sourceDriveFileId) {
+    try {
+      const existingFile = DriveApp.getFileById(sourceDriveFileId);
+      const parents = existingFile.getParents();
+      while (parents.hasNext()) {
+        if (parents.next().getId() === monthFolder.getId()) {
+          return {
+            success: true,
+            reused: true,
+            fileId: sourceDriveFileId,
+            url: 'https://drive.google.com/file/d/' + sourceDriveFileId + '/view',
+            directUrl: 'https://drive.google.com/thumbnail?id=' + sourceDriveFileId + '&sz=w1600',
+            folderPath: CONFIG.KEY_VISUAL_ROOT_NAME + '/' + brandName + '/' + periodMonth,
+          };
+        }
+      }
+    } catch (err) {
+      // Lanjutkan salin file jika file sumber tidak bisa dicek parent-nya.
+    }
+  }
+
   const bytes = Utilities.base64Decode(cleanBase64);
   const blob = Utilities.newBlob(bytes, mimeType, filename);
   const file = monthFolder.createFile(blob);
@@ -216,6 +243,79 @@ function uploadKeyVisual_(payload) {
     directUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600',
     folderPath: CONFIG.KEY_VISUAL_ROOT_NAME + '/' + brandName + '/' + periodMonth,
   };
+}
+
+/**
+ * Jalankan fungsi ini sekali dari editor Apps Script (pilih "createAllBrandFolders" -> Run)
+ * untuk membuat subfolder semua brand yang ada di sheet Brandlist di dalam folder campaign_visual.
+ * Brand yang subfoldernya sudah ada akan otomatis dilewati (case-insensitive).
+ */
+function createAllBrandFolders() {
+  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  const sheet = ss.getSheetByName(CONFIG.BRANDLIST_SHEET_NAME);
+  if (!sheet) {
+    const res = { success: false, error: 'Sheet "' + CONFIG.BRANDLIST_SHEET_NAME + '" tidak ditemukan.' };
+    Logger.log(JSON.stringify(res));
+    return res;
+  }
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) {
+    const res = { success: true, created: 0, skipped: 0, createdBrands: [] };
+    Logger.log(JSON.stringify(res));
+    return res;
+  }
+
+  // Cari kolom "Nama Brand" di header baris 1 (fallback kolom C / index 2).
+  const lastCol = Math.max(sheet.getLastColumn(), 3);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  let brandColIdx = 2;
+  for (let c = 0; c < headers.length; c++) {
+    if (String(headers[c] || '').trim().toLowerCase() === 'nama brand') {
+      brandColIdx = c;
+      break;
+    }
+  }
+
+  const brandValues = sheet.getRange(2, brandColIdx + 1, lastRow - 1, 1).getValues();
+  const rootFolder = getKeyVisualRootFolder_();
+
+  const existingFolders = {};
+  const iter = rootFolder.getFolders();
+  while (iter.hasNext()) {
+    const f = iter.next();
+    existingFolders[String(f.getName() || '').trim().toLowerCase()] = true;
+  }
+
+  const seen = {};
+  const createdBrands = [];
+  let skipped = 0;
+
+  for (let i = 0; i < brandValues.length; i++) {
+    const name = sanitizeFolderName_(brandValues[i][0]);
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+
+    if (existingFolders[key]) {
+      skipped++;
+      continue;
+    }
+
+    rootFolder.createFolder(name);
+    existingFolders[key] = true;
+    createdBrands.push(name);
+  }
+
+  const summary = {
+    success: true,
+    created: createdBrands.length,
+    skipped: skipped,
+    createdBrands: createdBrands,
+  };
+  Logger.log(JSON.stringify(summary, null, 2));
+  return summary;
 }
 
 function savePdfToDrive_(pdfBase64, pdfFilename, campaignData) {

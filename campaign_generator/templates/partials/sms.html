@@ -45,10 +45,11 @@
           <div class="card-title">Detail campaign</div>
           <div class="field">
             <label>Tipe Campaign <span class="required">*</span></label>
-            <div style="display:flex; gap:8px;">
-              <button type="button" id="smsServiceLandingPage" class="type-btn" onclick="selectSmsServiceType('Landing Page')" style="flex:1;">Landing Page</button>
-              <button type="button" id="smsServiceOAuth" class="type-btn" onclick="selectSmsServiceType('SMS OAuth')" style="flex:1;">SMS OAuth</button>
-            </div>
+            <select id="smsServiceTypeSelect" onchange="selectSmsServiceType(this.value)">
+              <option value="">Pilih tipe campaign</option>
+              <option value="Landing Page">Landing Page</option>
+              <option value="SMS OAuth">SMS OAuth</option>
+            </select>
           </div>
           <div class="field-row">
             <div class="field">

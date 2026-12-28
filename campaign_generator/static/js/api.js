@@ -30,9 +30,9 @@ export class CampaignApi {
     return response.json();
   }
 
-  async uploadKeyVisual({ brandName, periodMonth, filename, mimeType, dataUrl }) {
+  async uploadKeyVisual({ brandName, periodMonth, filename, mimeType, dataUrl, sourceUrl }) {
     const response = await this.post('/api/key-visual/upload', {
-      brandName, periodMonth, filename, mimeType, dataUrl,
+      brandName, periodMonth, filename, mimeType, dataUrl, sourceUrl,
     });
     return response.json();
   }

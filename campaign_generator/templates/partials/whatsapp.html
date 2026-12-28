@@ -99,17 +99,17 @@
           <div class="card-title">Tipe Campaign</div>
           <div class="field">
             <label>Jenis Campaign</label>
-            <div style="display:flex; gap:8px;">
-              <button type="button" class="type-btn" id="btn-wl-type-LBA" onclick="selectWlType('LBA')" style="flex:1;">LBA</button>
-              <button type="button" class="type-btn" id="btn-wl-type-Targeted" onclick="selectWlType('Targeted')" style="flex:1;">Targeted</button>
-            </div>
+            <select id="wlTypeSelect" onchange="selectWlType(this.value)">
+              <option value="LBA">LBA</option>
+              <option value="Targeted">Targeted</option>
+            </select>
           </div>
           <div class="field">
             <label>Format Konten</label>
-            <div style="display:flex; gap:8px;">
-              <button type="button" class="type-btn" id="btn-wl-format-Reguler" onclick="selectWlFormat('Reguler')" style="flex:1;">Reguler</button>
-              <button type="button" class="type-btn" id="btn-wl-format-Carrousel" onclick="selectWlFormat('Carrousel')" style="flex:1;">Carrousel</button>
-            </div>
+            <select id="wlFormatSelect" onchange="selectWlFormat(this.value)">
+              <option value="Reguler">Reguler</option>
+              <option value="Carrousel">Carrousel</option>
+            </select>
           </div>
         </div>
 

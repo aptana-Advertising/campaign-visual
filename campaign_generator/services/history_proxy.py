@@ -1,9 +1,12 @@
 """Server-side proxy to Google Apps Script with per-Sales ownership isolation."""
 
+import base64
 import json
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from .images import ImageProxyService, extract_google_drive_id
 
 
 class AppsScriptError(Exception):
@@ -128,23 +131,50 @@ class HistoryProxyService:
 
         brand_name = str(payload.get("brandName") or payload.get("brand_name") or "").strip()
         period_month = str(payload.get("periodMonth") or payload.get("period_month") or "").strip()
-        filename = str(payload.get("filename") or "key_visual.jpg").strip() or "key_visual.jpg"
+        filename = str(payload.get("filename") or "").strip()
         mime_type = str(payload.get("mimeType") or payload.get("mime_type") or "").strip().lower()
         raw_data = str(payload.get("dataUrl") or payload.get("fileBase64") or "").strip()
+        source_url = str(payload.get("sourceUrl") or payload.get("source_url") or "").strip()
 
         if not brand_name:
             raise AppsScriptError("Nama Brand wajib diisi sebelum mengunggah key visual.", status_code=400)
         if not period_month:
             raise AppsScriptError("Periode campaign wajib diisi sebelum mengunggah key visual.", status_code=400)
-        if not raw_data:
-            raise AppsScriptError("File gambar kosong.", status_code=400)
 
-        if raw_data.startswith("data:") and ";base64," in raw_data:
-            header, file_base64 = raw_data.split(";base64,", 1)
-            if not mime_type:
-                mime_type = header[5:].split(";", 1)[0].strip().lower()
+        source_drive_file_id = None
+        if raw_data:
+            if raw_data.startswith("data:") and ";base64," in raw_data:
+                header, file_base64 = raw_data.split(";base64,", 1)
+                if not mime_type:
+                    mime_type = header[5:].split(";", 1)[0].strip().lower()
+            else:
+                file_base64 = raw_data
+        elif source_url:
+            source_drive_file_id = extract_google_drive_id(source_url)
+            try:
+                raw_bytes, fetched_mime = ImageProxyService().fetch(source_url)
+            except ValueError as exc:
+                raise AppsScriptError(str(exc), status_code=400) from exc
+            mime_type = fetched_mime.lower()
+            file_base64 = base64.b64encode(raw_bytes).decode("ascii")
+            if not filename:
+                ext_map = {
+                    "image/jpeg": ".jpg",
+                    "image/jpg": ".jpg",
+                    "image/png": ".png",
+                    "image/webp": ".webp",
+                    "image/gif": ".gif",
+                }
+                ext = ext_map.get(mime_type, ".jpg")
+                url_path = urllib.parse.urlsplit(source_url).path
+                base_name = url_path.rsplit("/", 1)[-1].strip()
+                valid_exts = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+                if base_name and len(base_name) <= 120 and base_name.lower().endswith(valid_exts):
+                    filename = base_name
+                else:
+                    filename = f"key_visual{ext}"
         else:
-            file_base64 = raw_data
+            raise AppsScriptError("File gambar atau URL key visual kosong.", status_code=400)
 
         if not mime_type.startswith("image/"):
             raise AppsScriptError("File yang diunggah harus berupa gambar.", status_code=400)
@@ -155,9 +185,11 @@ class HistoryProxyService:
             "action": "uploadKeyVisual",
             "brandName": brand_name,
             "periodMonth": period_month,
-            "filename": filename,
+            "filename": filename or "key_visual.jpg",
             "mimeType": mime_type,
             "fileBase64": file_base64.strip(),
             "uploadedBy": (user or {}).get("username", ""),
         }
+        if source_drive_file_id:
+            outgoing["sourceDriveFileId"] = source_drive_file_id
         return self._request_json(self.script_url, payload=outgoing)

@@ -86,7 +86,7 @@ def test_generate_pdf_and_export(page, tmp_path, tab, kind, generate, data_name,
     page.locator("#btn-" + tab).click()
     set_fields(page, fields)
     if kind == "sms":
-        page.locator("#smsServiceLandingPage").click()
+        page.locator("#smsServiceTypeSelect").select_option("Landing Page")
     elif kind == "performax":
         page.locator('#performax-panel input[type=checkbox][value=sms]').check()
         page.locator('#performaxPaymentMethod').select_option(index=1)
@@ -205,7 +205,7 @@ def test_sales_role_all_platforms_and_mobile_layout(page):
         page.locator("#btn-" + tab).click()
         set_fields(page, fields)
         if kind == "sms":
-            page.locator("#smsServiceLandingPage").click()
+            page.locator("#smsServiceTypeSelect").select_option("Landing Page")
             set_fields(page, {"#startDate": min_dates["start"], "#endDate": min_dates["end"]})
         elif kind == "lba":
             set_fields(page, {".lc-deliveryDate": min_dates["start"], ".lc-location": "Jakarta Selatan"})
@@ -506,7 +506,7 @@ def test_kuponku_sms_key_visual_upload_and_sales_rules(page):
         ".cc-outlet": "All Store",
     })
     # Must select Landing Page or SMS OAuth first.
-    page.locator("#smsServiceLandingPage").click()
+    page.locator("#smsServiceTypeSelect").select_option("Landing Page")
     # Missing S&K must fail in Admin.
     page.locator('button[onclick="generateCampaign()"]').click()
     assert any("Syarat" in d for d in page.dialogs), page.dialogs
@@ -571,12 +571,12 @@ def test_whatsapp_and_all_platforms_sales_date_rules(page):
     # 1. Admin WhatsApp LBA/TGT: Tipe Campaign stays active across tab switches, Agama & Key Visual upload work, 980-char limit.
     page.locator("#roleBtn-admin").click()
     page.locator("#btn-whatsapp-lba").click()
-    assert "active" in (page.locator("#btn-wl-type-LBA").get_attribute("class") or "")
-    assert "active" in (page.locator("#btn-wl-format-Reguler").get_attribute("class") or "")
+    assert page.locator("#wlTypeSelect").input_value() == "LBA"
+    assert page.locator("#wlFormatSelect").input_value() == "Reguler"
     page.locator("#btn-performax").click()
     page.locator("#btn-whatsapp-lba").click()
-    assert "active" in (page.locator("#btn-wl-type-LBA").get_attribute("class") or "")
-    assert "active" in (page.locator("#btn-wl-format-Reguler").get_attribute("class") or "")
+    assert page.locator("#wlTypeSelect").input_value() == "LBA"
+    assert page.locator("#wlFormatSelect").input_value() == "Reguler"
 
     # Profiling is visible even on LBA (not restricted to Targeted), and UAT/Whitelist support multi-line lists via Enter.
     assert page.locator("#wlProfilingSection").is_visible()
@@ -595,11 +595,11 @@ def test_whatsapp_and_all_platforms_sales_date_rules(page):
     wl_box.type("08222222222")
     assert wl_box.input_value() == "1. 08111111111\n2. 08222222222"
 
-    page.locator("#btn-wl-type-Targeted").click()
+    page.locator("#wlTypeSelect").select_option("Targeted")
     assert page.locator("#wlProfilingSection").is_visible()
-    page.locator("#btn-wl-type-LBA").click()
+    page.locator("#wlTypeSelect").select_option("LBA")
     assert page.locator("#wlProfilingSection").is_visible()
-    assert page.locator("#wl-content-section-1 .wl-wordingCount").inner_text() == "0/980"
+    assert page.locator("#wl-content-section-1 .wl-wordingCount").inner_text() == "0/550"
     assert page.locator("#wl-content-section-1 .wl-uploadKeyVisualBtn").is_visible()
 
     page.locator("#wl-content-section-1 .wl-keyVisualFile").set_input_files("campaign_generator/static/pdf/favicon.png")
@@ -623,15 +623,15 @@ def test_whatsapp_and_all_platforms_sales_date_rules(page):
     assert page.evaluate("() => window.wlCampaignData.campaign_contents[0].key_visual.startsWith('data:image/')")
     assert "Agama" in page.locator("#wlPreview").inner_text()
 
-    # 2. Switch to Sales: WhatsApp wording max 480 & individual date rules apply.
+    # 2. Switch to Sales: WhatsApp wording max 500 & individual date rules apply.
     page.locator("#roleBtn-sales").click()
-    assert page.locator("#wl-content-section-1 .wl-wordingCount").inner_text() == "520/480"
+    assert page.locator("#wl-content-section-1 .wl-wordingCount").inner_text() == "520/500"
     page.locator('button[onclick="generateCampaignWl()"]').click()
-    assert any("480" in d for d in page.dialogs), page.dialogs
+    assert any("500" in d for d in page.dialogs), page.dialogs
     page.dialogs.clear()
 
-    # Fix wording to 480, check past date rejected on WhatsApp.
-    set_fields(page, {"#wl-content-section-1 .wl-wording": "w" * 480})
+    # Fix wording to 500, check past date rejected on WhatsApp.
+    set_fields(page, {"#wl-content-section-1 .wl-wording": "w" * 500})
     page.locator('button[onclick="generateCampaignWl()"]').click()
     assert any("minimal" in d.lower() for d in page.dialogs), page.dialogs
     page.dialogs.clear()
@@ -648,7 +648,7 @@ def test_whatsapp_and_all_platforms_sales_date_rules(page):
 
     # 3. Sales date rules on Kuponku SMS (range), Medsos (range), and SMS LBA/TGT (delivery date).
     page.locator("#btn-kuponku-sms").click()
-    page.locator("#smsServiceLandingPage").click()
+    page.locator("#smsServiceTypeSelect").select_option("Landing Page")
     set_fields(page, {
         "#brandName": "Contoh", "#mid": "001", "#brandMasking": "CONTOH", "#price": "Rp. 5.000/redeem",
         ".cc-wordingSms": "Promo", ".cc-outlet": "All Store",
@@ -755,7 +755,7 @@ def test_kuponku_sms_oauth_mockup_and_pdf_image_proxy(page):
     page.dialogs.clear()
 
     # Selecting SMS OAuth renders the 8-phone customer journey and generates PDF via /api/image-proxy.
-    page.locator("#smsServiceOAuth").click()
+    page.locator("#smsServiceTypeSelect").select_option("SMS OAuth")
     page.locator('button[onclick="generateCampaign()"]').click()
     assert not page.dialogs, page.dialogs
     page.wait_for_function("() => !!window.pdfBlobUrl.sms", timeout=60000)
@@ -916,7 +916,7 @@ def test_required_price_and_invoice_across_roles(page):
 
         # 2. Kuponku SMS requires Harga
         page.locator("#btn-kuponku-sms").click()
-        page.locator("#smsServiceLandingPage").click()
+        page.locator("#smsServiceTypeSelect").select_option("Landing Page")
         set_fields(page, {
             "#brandName": "Contoh", "#mid": "001", "#brandMasking": "CONTOH", "#price": "",
             "#startDate": min_dates["start"], "#endDate": min_dates["end"],
@@ -984,4 +984,104 @@ def test_button_label_and_whatsapp_auto_budget(page):
     assert page.locator("#wlBudget").input_value() == "Rp 300.000"
     set_fields(page, {"#wlImpression": ""})
     assert page.locator("#wlBudget").input_value() == ""
+    assert not page.errors, page.errors
+
+
+def test_qc_regressions_all_platforms(page):
+    # 1. Kuponku SMS: duplicate copies Floating WA fields, timezone is WITA, preset clear resets hidden input.
+    page.locator("#roleBtn-admin").click()
+    page.locator("#btn-kuponku-sms").click()
+    page.locator('#kuponku-sms-form select.preset-select').first.select_option("Credit Limit")
+    assert page.locator("#paymentMethod").input_value() == "Credit Limit"
+    page.locator('#kuponku-sms-form select.preset-select').first.select_option("")
+    assert page.locator("#paymentMethod").input_value() == ""
+
+    assert page.evaluate("() => getSmsBroadcastTime()") == "06:00 - 20:00 WITA"
+    page.locator("#content-section-1 .cc-floatingWaEnabled").check()
+    set_fields(page, {
+        "#content-section-1 .cc-floatingWaNumber": "6281234567890",
+        "#content-section-1 .cc-floatingWaPretext": "Halo promo",
+    })
+    page.evaluate("() => duplicateContentSection(1)")
+    assert page.locator("#content-section-2 .cc-floatingWaEnabled").is_checked()
+    assert page.locator("#content-section-2 .cc-floatingWaNumber").input_value() == "6281234567890"
+    assert page.locator("#content-section-2 .cc-floatingWaPretext").input_value() == "Halo promo"
+
+    # Reset clears editingHistoryId & ribbon.
+    page.evaluate("() => { window.editingHistoryId.sms = 'abc'; updateEditingRibbon('sms'); }")
+    assert page.locator("#smsEditingRibbon").is_visible()
+    page.evaluate("() => resetForm()")
+    assert page.evaluate("() => window.editingHistoryId.sms") is None
+    assert not page.locator("#smsEditingRibbon").is_visible()
+
+    # 2. Medsos: switching CTA to Profil Instagram omits stale cta_value, default gender is '-'.
+    page.locator("#btn-medsos").click()
+    assert page.locator("#medsos-content-section-1 .mc-gender").input_value() == ""
+    set_fields(page, {
+        "#medsosBrandName": "McDonald's",
+        "#medsosMid": "MC1",
+        "#medsosInvoiceNumber": "INV-M",
+        ".mc-linkContent": "https://example.com/post",
+        ".mc-budget": "Rp 1.000.000",
+        ".mc-ctaValue": "https://stale-url.example.com",
+    })
+    page.locator("#medsos-content-section-1 .mc-cta-InstagramProfile").click()
+    set_fields(page, {".mc-instagramProfileLink": "https://instagram.com/mcdonalds"})
+    page.locator('button[onclick="generateCampaignMedsos()"]').click()
+    assert not page.dialogs, page.dialogs
+    assert page.evaluate("() => window.medsosCampaignData.campaign_contents[0].cta_value") == ""
+    assert page.evaluate("() => window.medsosCampaignData.campaign_contents[0].instagram_profile_link") == "https://instagram.com/mcdonalds"
+
+    # 3. WhatsApp: loading campaign without profiling clears previous profiling values.
+    page.locator("#btn-whatsapp-lba").click()
+    set_fields(page, {"#wlProfilingAge": "20-30", "#wlProfilingReligion": "Islam"})
+    page.evaluate("""() => loadCampaignIntoForm({
+        campaign_type: 'WhatsApp LBA', wl_type: 'LBA', format: 'Reguler',
+        brand_name: 'CleanWA', mid: 'W1', invoice_number: '1', price_impression: 'Rp 100',
+        profiling: null,
+        campaign_contents: [{ wording: 'Halo', campaign_dates: ['20/01/2027'], key_visual: '/static/pdf/kuponku_logo.png' }]
+    })""")
+    assert page.locator("#wlProfilingAge").input_value() == ""
+    assert page.locator("#wlProfilingReligion").input_value() == ""
+    page.dialogs.clear()
+
+    # 4. SMS LBA Targeted: default gender is '-' and Targeted fields appear in PDF generation without error.
+    page.locator("#btn-sms-lba").click()
+    assert page.locator("#lba-content-section-1 .lc-gender").input_value() == ""
+    page.locator("#lbaSubtypeSelect").select_option("Targeted")
+    set_fields(page, {
+        "#lbaBrandName": "TargetTest", "#lbaMid": "T1", "#lbaInvoiceNumber": "INV-T", "#lbaPriceImpression": "Rp 150",
+        ".lc-sender": "INFO", ".lc-wording": "Promo khusus",
+        ".lc-handphoneOsType": "Android", ".lc-householdExpenditure": "Rp 5jt",
+        ".lc-maritalStatus": "Menikah", ".lc-lifestyleSegment": "Family", ".lc-religion": "Islam",
+    })
+    page.locator('button[onclick="generateCampaignLba()"]').click()
+    assert not page.dialogs, page.dialogs
+    page.wait_for_function("() => !!window.pdfBlobUrl.lba", timeout=60000)
+
+    # 5. History delete button works for brand names containing apostrophes (e.g. McDonald's).
+    page.route("https://script.google.com/**", lambda route: route.fulfill(
+        status=200, content_type="application/json",
+        body=json.dumps({"success": True, "list": [{
+            "id": "mcd-1", "timestamp": "2026-12-17T03:00:00.000Z",
+            "brand_name": "McDonald's", "campaign_type": "Medsos",
+            "campaign_period": "20/12/2026", "pdf_link": "https://drive.google.com/file/d/mcd-1/view",
+        }]}),
+        headers={"Access-Control-Allow-Origin": "*"},
+    ))
+    page.evaluate("() => connectHistory(true, 'https://script.google.com/macros/s/test/exec')")
+    page.locator("#btn-history").click()
+    page.wait_for_function("() => document.querySelectorAll('#historyListContainer .campaign-list-card').length === 1")
+    page.locator('#historyListContainer .icon-btn.danger').click()
+    assert any("McDonald's" in d for d in page.dialogs), page.dialogs
+    page.dialogs.clear()
+
+    # 6. Performax: brand logo is isolated from Kuponku SMS.
+    page.evaluate("() => { window.smsSelectedLogoUrl = 'https://example.com/sms-only.png'; window.performaxSelectedLogoUrl = ''; }")
+    page.locator("#btn-performax").click()
+    assert page.evaluate("() => collectPerformaxCampaign().brand_logo_url") == ""
+
+    # 7. formatPeriod avoids trailing hyphen, escapeAttr escapes HTML chars.
+    assert page.evaluate("() => formatPeriod('01/01/2027', '')") == "01/01/2027"
+    assert page.evaluate("() => escapeAttr('a & \"b\" \\'c\\' <d>')") == "a &amp; &quot;b&quot; &#39;c&#39; &lt;d&gt;"
     assert not page.errors, page.errors

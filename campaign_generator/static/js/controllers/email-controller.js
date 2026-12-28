@@ -32,7 +32,7 @@ export class EmailController {
       alert('Generate the campaign first.');
       return;
     }
-    if (!state.historyBackendUrl) {
+    if (!state.historyBackendUrl && !state.useHistoryProxy) {
       alert('To send the PDF by email, first connect to Campaign History (paste the Apps Script Web App URL). This uploads the PDF to Drive so it can be shared via link.');
       return;
     }

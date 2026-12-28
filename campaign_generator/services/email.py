@@ -51,6 +51,17 @@ class EmailDraftService:
             urls = [url.strip() for url in data.get("key_visual", "").splitlines() if url.strip()]
             return [f"Key Visual{' ' + str(i) if len(urls) > 1 else ''} : {url}" for i, url in enumerate(urls, 1)]
         if kind in {"WhatsApp LBA", "WhatsApp Targeted", "WhatsApp LBA/TGT"}:
+            contents = data.get("campaign_contents")
+            if isinstance(contents, list) and len(contents) > 1:
+                links = []
+                for s_idx, ct in enumerate(contents, 1):
+                    if data.get("format") == "Carrousel":
+                        for c_idx, item in enumerate(ct.get("cards", []), 1):
+                            if item.get("image") and not str(item["image"]).startswith("data:"):
+                                links.append(f"Content {s_idx} Card {c_idx} Image : {item['image']}")
+                    elif ct.get("key_visual") and not str(ct["key_visual"]).startswith("data:"):
+                        links.append(f"Key Visual Content {s_idx} : {ct['key_visual']}")
+                return links
             if data.get("format") == "Carrousel":
                 return [
                     f"Card {i} Image : {item['image']}"

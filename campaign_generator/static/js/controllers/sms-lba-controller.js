@@ -62,6 +62,7 @@ export class SmsLbaController {
           <div class="field">
             <label>Gender</label>
             <select class="lc-gender">
+              <option value=""${!data.gender ? ' selected' : ''}>-</option>
               <option value="Pria"${data.gender === 'Pria' ? ' selected' : ''}>Pria</option>
               <option value="Wanita"${data.gender === 'Wanita' ? ' selected' : ''}>Wanita</option>
               <option value="Pria & Wanita"${data.gender === 'Pria & Wanita' ? ' selected' : ''}>Pria & Wanita</option>
@@ -190,14 +191,15 @@ export class SmsLbaController {
   }
 
   selectLbaGlobalSubType(subType) {
-    state.lbaSubType = subType;
-    document.getElementById('lbaSubtypeLBA').classList.toggle('active', subType === 'LBA');
-    document.getElementById('lbaSubtypeTargeted').classList.toggle('active', subType === 'Targeted');
+    const normalized = subType === 'Targeted' ? 'Targeted' : 'LBA';
+    state.lbaSubType = normalized;
+    const sel = document.getElementById('lbaSubtypeSelect');
+    if (sel) sel.value = normalized;
     document.querySelectorAll('#lbaContentList .lc-longLatField').forEach(el => {
-      el.style.display = subType === 'LBA' ? 'block' : 'none';
+      el.style.display = normalized === 'LBA' ? 'block' : 'none';
     });
     document.querySelectorAll('#lbaContentList .lc-targetedProfileFields').forEach(el => {
-      el.style.display = subType === 'Targeted' ? 'block' : 'none';
+      el.style.display = normalized === 'Targeted' ? 'block' : 'none';
     });
   }
 
@@ -377,12 +379,13 @@ export class SmsLbaController {
   renderPreviewLba(campaign) {
     let contentBlocksHtml = '';
     campaign.campaign_contents.forEach((c, idx) => {
-      const overLimit = c.wording_length > 160;
+      const wordingLen = c.wording ? c.wording.length : (c.wording_length || 0);
+      const overLimit = wordingLen > 160;
       contentBlocksHtml += `
         <div class="content-block">
           <div class="content-block-title">Campaign Content ${idx + 1} (${actions.escapeHtml(c.campaign_type)})</div>
           <div class="sms-box">
-            <div class="sms-meta">Wording (${c.wording_length} char)${overLimit ? ' <span class="warn">⚠️ OVER 160 CHARS</span>' : ''}</div>
+            <div class="sms-meta">Wording (${wordingLen} char)${overLimit ? ' <span class="warn">⚠️ OVER 160 CHARS</span>' : ''}</div>
             <div class="sms-text">${actions.escapeHtml(c.wording)}</div>
           </div>
           <table class="preview-table" style="margin-top:10px;">
@@ -391,7 +394,7 @@ export class SmsLbaController {
             <tr><td>Impression</td><td>${actions.escapeHtml(c.impression) || '-'}</td></tr>
             <tr><td>Delivery Date</td><td>${actions.escapeHtml(c.delivery_date) || '-'}</td></tr>
             <tr><td>Delivery Time</td><td>${actions.escapeHtml(c.delivery_time) || '-'}</td></tr>
-            <tr><td>Gender</td><td>${actions.escapeHtml(c.gender)}</td></tr>
+            <tr><td>Gender</td><td>${actions.escapeHtml(c.gender) || '-'}</td></tr>
             <tr><td>Age</td><td>${actions.escapeHtml(c.age) || '-'}</td></tr>
             ${c.sub_type === 'Targeted' ? `
               <tr><td>Tipe OS Handphone</td><td>${actions.escapeHtml(c.handphone_os_type) || '-'}</td></tr>
@@ -452,7 +455,7 @@ export class SmsLbaController {
 
   copyPreviewLba() {
     const content = document.getElementById('lbaPreview').innerText;
-    navigator.clipboard.writeText(content).then(() => alert('Preview copied to clipboard!'));
+    actions.copyTextToClipboard(content, 'Preview copied to clipboard!');
   }
 
   resetFormLba() {
@@ -471,5 +474,9 @@ export class SmsLbaController {
 
     document.getElementById('lbaPreview').innerHTML = '<div class="preview-empty">Preview akan muncul setelah informasi campaign dilengkapi dan Anda memilih Buat preview &amp; generate CV.</div>';
     window.lbaCampaignData = null;
+    if (window.editingHistoryId) window.editingHistoryId.lba = null;
+    actions.updateEditingRibbon?.('lba');
+    if (window.pdfBlobUrl) window.pdfBlobUrl.lba = null;
+    state.lastPdfLink.lba = null;
   }
 }

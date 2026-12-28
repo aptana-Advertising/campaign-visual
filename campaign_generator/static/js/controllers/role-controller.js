@@ -100,7 +100,7 @@ export class RoleController {
     resultEl.style.display = 'block';
     resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
-    if (state.historyBackendUrl && typeof actions.saveCampaignToHistory === 'function') {
+    if ((state.historyBackendUrl || state.useHistoryProxy) && typeof actions.saveCampaignToHistory === 'function') {
       actions.saveCampaignToHistory(campaign, '', '').then(res => {
         if (res && res.success) {
           actions.showToast('Brief tersimpan ke Riwayat & siap diteruskan ke Admin.');

@@ -77,6 +77,9 @@ export class FormController {
       document.getElementById('history-tab').style.display = 'block';
       actions.loadHistoryTab();
     } else if (type === 'sales-submissions') {
+      if (state.userRole === 'sales') {
+        return actions.selectCampaignType('performax');
+      }
       if (salesSubmissionsTab) salesSubmissionsTab.style.display = 'block';
       if (submitSalesBtn) submitSalesBtn.classList.add('active');
       actions.loadSalesSubmissionsTab();
@@ -299,16 +302,43 @@ export class FormController {
 
   escapeAttr(str) {
     if (!str) return '';
-    return String(str).replace(/"/g, '&quot;');
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  safeExternalUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return '';
+    try {
+      const parsed = new URL(raw, window.location.origin);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return raw;
+    } catch (e) { /* invalid URL */ }
+    return '';
+  }
+
+  copyTextToClipboard(text, successMsg = 'Preview copied to clipboard!') {
+    const value = String(text || '');
+    const done = () => { if (successMsg) alert(successMsg); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(value).then(done).catch(() => actions.fallbackCopy(value, done));
+    } else {
+      actions.fallbackCopy(value, done);
+    }
   }
 
   renderMultilineLinks(value) {
     const lines = String(value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
     if (!lines.length) return '-';
-    return lines.map(line => /^https?:\/\//i.test(line)
-      ? `<a href="${actions.escapeAttr(line)}" target="_blank" class="preview-link">🔗 ${actions.escapeHtml(line)}</a>`
-      : `<span>${actions.escapeHtml(line)}</span>`
-    ).join('<br>');
+    return lines.map(line => {
+      const safe = /^https?:\/\//i.test(line) ? actions.safeExternalUrl(line) : '';
+      return safe
+        ? `<a href="${actions.escapeAttr(safe)}" target="_blank" rel="noopener noreferrer" class="preview-link">🔗 ${actions.escapeHtml(line)}</a>`
+        : `<span>${actions.escapeHtml(line)}</span>`;
+    }).join('<br>');
   }
 
   formatPeriod(startVal, endVal) {
@@ -316,12 +346,14 @@ export class FormController {
     const s = (startVal || '').trim();
     const e = (endVal || '').trim();
     if (!s && !e) return '';
+    if (s && !e) return s;
+    if (!s && e) return e;
     return `${s} - ${e}`;
   }
 
   formatRupiahInput(input) {
-    // Keep only digits
-    let digits = input.value.replace(/[^0-9]/g, '');
+    // Keep only digits and drop redundant leading zeros
+    let digits = input.value.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '');
     if (digits === '') { input.value = ''; return; }
     // Add thousand separators (dots)
     const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -339,6 +371,8 @@ export class FormController {
       input.focus();
     } else if (selectEl.value !== '') {
       input.value = selectEl.value; // kept in sync even though the input stays hidden
+    } else {
+      input.value = '';
     }
   }
 
@@ -399,6 +433,8 @@ export class FormController {
       input.focus();
     } else if (selectEl.value !== '') {
       input.value = selectEl.value;
+    } else {
+      input.value = '';
     }
   }
 
@@ -423,9 +459,19 @@ export class FormController {
     const wrap = inputEl.closest('.manual-wrap');
     if (!wrap) return;
     const select = wrap.previousElementSibling;
-    if (inputEl.value) {
-      wrap.style.display = 'block';
-      if (select) select.style.display = 'none';
+    const val = inputEl.value;
+    if (val) {
+      const matchingOption = select && select.tagName === 'SELECT'
+        ? Array.from(select.options).find(opt => opt.value && opt.value !== '__manual__' && opt.value === val)
+        : null;
+      if (matchingOption) {
+        select.value = matchingOption.value;
+        select.style.display = '';
+        wrap.style.display = 'none';
+      } else {
+        wrap.style.display = 'block';
+        if (select) select.style.display = 'none';
+      }
     } else {
       wrap.style.display = 'none';
       if (select) { select.style.display = ''; select.value = ''; }
@@ -540,30 +586,108 @@ export class FormController {
     return null;
   }
 
-  async uploadKeyVisualToDrive({ brandName, periodMonth, file, compactDataUrl, fallbackFilename }) {
+  markKeyVisualUrlUploaded(url) {
+    if (!url) return;
+    if (!state.uploadedKeyVisualUrls) state.uploadedKeyVisualUrls = new Set();
+    state.uploadedKeyVisualUrls.add(String(url).trim());
+  }
+
+  isKeyVisualUrlAlreadyUploaded(url) {
+    const trimmed = String(url || '').trim();
+    if (!trimmed || !state.uploadedKeyVisualUrls) return false;
+    return state.uploadedKeyVisualUrls.has(trimmed);
+  }
+
+  isSavedDriveKeyVisualUrl(url) {
+    const trimmed = String(url || '').trim();
+    if (!trimmed || !/^https?:\/\//i.test(trimmed)) return false;
+    const isDrive = typeof actions.extractGoogleDriveId === 'function'
+      ? Boolean(actions.extractGoogleDriveId(trimmed))
+      : /drive\.google\.com|lh3\.googleusercontent\.com/i.test(trimmed);
+    return isDrive && actions.isKeyVisualUrlAlreadyUploaded(trimmed);
+  }
+
+  syncKeyVisualDownloadBtn(btn, url, hasPendingUpload = false) {
+    if (!btn) return;
+    const enabled = !hasPendingUpload && actions.isSavedDriveKeyVisualUrl(url);
+    btn.disabled = !enabled;
+    btn.style.opacity = enabled ? '' : '0.5';
+    btn.style.cursor = enabled ? '' : 'not-allowed';
+    btn.title = enabled
+      ? 'Download gambar yang tersimpan di Google Drive'
+      : 'Aktif setelah gambar tersimpan valid di folder Google Drive';
+  }
+
+  async downloadSavedKeyVisual(url, filename) {
+    const targetUrl = String(url || '').trim();
+    if (!actions.isSavedDriveKeyVisualUrl(targetUrl)) {
+      alert('Gambar belum tersimpan valid di folder Google Drive.');
+      return;
+    }
+    try {
+      const qs = new URLSearchParams({ url: targetUrl, download: '1' });
+      if (filename) qs.set('filename', filename);
+      const response = await fetch('/api/image-proxy?' + qs.toString());
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      const cd = response.headers.get('Content-Disposition') || '';
+      const matchedName = cd.match(/filename="([^"]+)"/)?.[1] || filename || 'key_visual.jpg';
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = matchedName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      alert('Gagal mengunduh gambar: ' + (err.message || err));
+    }
+  }
+
+  async uploadKeyVisualToDrive({ brandName, periodMonth, file, compactDataUrl, sourceUrl, fallbackFilename }) {
     const cleanBrand = String(brandName || '').trim();
     const cleanPeriod = String(periodMonth || '').trim();
     if (!cleanBrand) throw new Error('Nama Brand wajib diisi untuk menentukan folder Google Drive.');
     if (!cleanPeriod) throw new Error('Periode campaign wajib diisi dengan format tanggal valid untuk menentukan subfolder bulan di Google Drive.');
 
-    const dataUrl = file ? await actions.readImageFileAsDataUrl(file) : String(compactDataUrl || '').trim();
-    if (!dataUrl || !dataUrl.startsWith('data:image/')) {
-      throw new Error('Data gambar tidak valid untuk diunggah ke Google Drive.');
+    let res;
+    if (file || (compactDataUrl && /^data:image\//i.test(compactDataUrl))) {
+      const dataUrl = file ? await actions.readImageFileAsDataUrl(file) : String(compactDataUrl || '').trim();
+      if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+        throw new Error('Data gambar tidak valid untuk diunggah ke Google Drive.');
+      }
+      const mimeType = (file && file.type) || (dataUrl.match(/^data:([^;]+);/i)?.[1] || 'image/jpeg');
+      const filename = (file && file.name) || fallbackFilename || 'key_visual.jpg';
+      res = await campaignApi.uploadKeyVisual({
+        brandName: cleanBrand,
+        periodMonth: cleanPeriod,
+        filename,
+        mimeType,
+        dataUrl,
+      });
+    } else if (sourceUrl && /^https?:\/\//i.test(String(sourceUrl).trim())) {
+      const cleanSourceUrl = String(sourceUrl).trim();
+      res = await campaignApi.uploadKeyVisual({
+        brandName: cleanBrand,
+        periodMonth: cleanPeriod,
+        sourceUrl: cleanSourceUrl,
+        filename: fallbackFilename || '',
+      });
+    } else {
+      throw new Error('Data gambar atau URL key visual tidak valid untuk diunggah ke Google Drive.');
     }
 
-    const mimeType = (file && file.type) || (dataUrl.match(/^data:([^;]+);/i)?.[1] || 'image/jpeg');
-    const filename = (file && file.name) || fallbackFilename || 'key_visual.jpg';
-    const res = await campaignApi.uploadKeyVisual({
-      brandName: cleanBrand,
-      periodMonth: cleanPeriod,
-      filename,
-      mimeType,
-      dataUrl,
-    });
     if (!res || !res.success || !(res.url || res.directUrl)) {
       throw new Error((res && res.error) || 'Gagal mengunggah gambar ke Google Drive.');
     }
     const driveUrl = String(res.url || res.directUrl).trim();
+    actions.markKeyVisualUrlUploaded(driveUrl);
+    if (res.directUrl) actions.markKeyVisualUrlUploaded(res.directUrl);
+    if (sourceUrl) actions.markKeyVisualUrlUploaded(sourceUrl);
     if (compactDataUrl) actions.cacheLocalKeyVisual(driveUrl, compactDataUrl);
     if (res.directUrl && compactDataUrl) actions.cacheLocalKeyVisual(res.directUrl, compactDataUrl);
     return driveUrl;

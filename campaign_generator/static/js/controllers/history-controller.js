@@ -31,9 +31,9 @@ export class HistoryController {
     // in the background, so the History tab is usually instant when opened.
     actions.fetchHistoryList().then(() => {
       const historyTab = document.getElementById('history-tab');
-      if (historyTab && historyTab.classList.contains('active')) actions.filterHistoryList();
+      if (historyTab && historyTab.style.display !== 'none') actions.filterHistoryList();
       const salesTab = document.getElementById('sales-submissions-tab');
-      if (salesTab && salesTab.classList.contains('active')) actions.filterSalesSubmissionsList();
+      if (salesTab && salesTab.style.display !== 'none') actions.filterSalesSubmissionsList();
     }).catch(() => {});
     actions.startHistoryBackgroundSync();
   }
@@ -46,11 +46,11 @@ export class HistoryController {
       if (state.historyListPromise) return;
       actions.fetchHistoryList().then(() => {
         const historyTab = document.getElementById('history-tab');
-        if (historyTab && historyTab.classList.contains('active')) {
+        if (historyTab && historyTab.style.display !== 'none') {
           actions.filterHistoryList();
         }
         const salesTab = document.getElementById('sales-submissions-tab');
-        if (salesTab && salesTab.classList.contains('active')) {
+        if (salesTab && salesTab.style.display !== 'none') {
           actions.filterSalesSubmissionsList();
         }
       }).catch(() => {});
@@ -163,7 +163,7 @@ export class HistoryController {
   }
 
   prefetchHistoryCampaign(id) {
-    if (!state.historyBackendUrl || !id) return;
+    if ((!state.historyBackendUrl && !state.useHistoryProxy) || !id) return;
     actions.fetchHistoryCampaign(id).catch(() => {});
   }
 
@@ -426,7 +426,7 @@ export class HistoryController {
             ${item.pdf_link ? `<a href="${actions.escapeAttr(item.pdf_link)}" target="_blank" class="icon-btn" style="text-decoration:none;" onclick="markCampaignOpened('${safeId}')">📄 PDF</a>` : ''}
             <button class="icon-btn" onmouseenter="prefetchHistoryCampaign('${safeId}')" ontouchstart="prefetchHistoryCampaign('${safeId}')" onclick="markCampaignOpened('${safeId}'); duplicateFromHistory('${safeId}')">⧉ Duplicate</button>
             <button class="icon-btn" onmouseenter="prefetchHistoryCampaign('${safeId}')" ontouchstart="prefetchHistoryCampaign('${safeId}')" onclick="markCampaignOpened('${safeId}'); editFromHistory('${safeId}')">${editLabel}</button>
-            <button class="icon-btn danger" onclick="deleteFromHistory('${safeId}', '${actions.escapeAttr(item.brand_name || 'this campaign')}')">🗑 Delete</button>
+            <button class="icon-btn danger" data-id="${safeId}" data-brand="${actions.escapeAttr(item.brand_name || 'this campaign')}" onclick="deleteFromHistory(this.dataset.id, this.dataset.brand)">🗑 Delete</button>
           </div>
         </div>
       `;
@@ -455,7 +455,7 @@ export class HistoryController {
   }
 
   editFromHistory(id) {
-    if (!state.historyBackendUrl) return;
+    if (!state.historyBackendUrl && !state.useHistoryProxy) return;
     actions.showToast('⏳ Memuat campaign…');
     actions.fetchHistoryCampaign(id)
       .then(campaign => actions.loadCampaignIntoForm(campaign, id))
@@ -463,7 +463,7 @@ export class HistoryController {
   }
 
   duplicateFromHistory(id) {
-    if (!state.historyBackendUrl) return;
+    if (!state.historyBackendUrl && !state.useHistoryProxy) return;
     actions.showToast('⏳ Memuat campaign…');
     actions.fetchHistoryCampaign(id)
       .then(campaign => actions.loadCampaignIntoForm(campaign)) // no historyId passed — stays in "new entry" mode
@@ -471,7 +471,7 @@ export class HistoryController {
   }
 
   deleteFromHistory(id, brandName) {
-    if (!state.historyBackendUrl) return;
+    if (!state.historyBackendUrl && !state.useHistoryProxy) return;
 
     if (!id) {
       alert('This entry has no valid ID (likely leftover legacy data from an older sheet format). Please delete this row manually directly in the Google Sheet instead.');
@@ -504,11 +504,33 @@ export class HistoryController {
   loadCampaignIntoForm(campaign, historyId) {
     if (!campaign || !campaign.campaign_type) { alert('Invalid campaign data'); return; }
 
+    if (historyId) {
+      const histItem = state.historyFullList.find(item => String(item.id) === String(historyId));
+      if (histItem && actions.hasGeneratedPdf(histItem)) {
+        const markIfDrive = (url) => {
+          const trimmed = String(url || '').trim();
+          if (trimmed && actions.extractGoogleDriveId?.(trimmed)) {
+            actions.markKeyVisualUrlUploaded?.(trimmed);
+          }
+        };
+        if (Array.isArray(campaign.campaign_contents)) {
+          campaign.campaign_contents.forEach(ct => {
+            markIfDrive(ct.url_key_visual);
+            markIfDrive(ct.key_visual);
+            if (Array.isArray(ct.cards)) ct.cards.forEach(cd => markIfDrive(cd && cd.image));
+          });
+        }
+        markIfDrive(campaign.key_visual);
+        if (Array.isArray(campaign.cards)) campaign.cards.forEach(cd => markIfDrive(cd && cd.image));
+      }
+    }
+
     if (campaign.campaign_type === 'Kuponku Meta') {
       alert('Campaign Kuponku Meta sudah dihapus dan tidak tersedia lagi.');
       return;
     } else if (campaign.campaign_type === 'SMS LBA/TGT' || campaign.campaign_type === 'SMS LBA' || campaign.campaign_type === 'SMS Targeted') {
       actions.selectCampaignType('sms-lba');
+      actions.clearSelectedBrandLba?.();
 
       document.getElementById('lbaBrandName').value = campaign.brand_name || '';
       document.getElementById('lbaPtName').value = campaign.pt_name || '';
@@ -585,10 +607,12 @@ export class HistoryController {
       this.notifyHistoryLoaded(historyId);
     } else if (campaign.campaign_type === 'Medsos') {
       actions.selectCampaignType('medsos');
+      actions.clearSelectedBrandMedsos?.();
 
       document.getElementById('medsosBrandName').value = campaign.brand_name || '';
       document.getElementById('medsosPtName').value = campaign.pt_name || '';
       document.getElementById('medsosMid').value = campaign.mid || '';
+      window.medsosSelectedLogoUrl = campaign.brand_logo_url || '';
 
       document.getElementById('medsosInvoiceNumber').value = campaign.invoice_number || '';
       document.getElementById('medsosGoal').value = campaign.goal_campaign || '';
@@ -638,8 +662,9 @@ export class HistoryController {
         actions.updateEditingRibbon('medsos');
       }
       this.notifyHistoryLoaded(historyId);
-    } else if (campaign.campaign_type === 'WhatsApp LBA' || campaign.campaign_type === 'WhatsApp Targeted') {
+    } else if (campaign.campaign_type === 'WhatsApp LBA' || campaign.campaign_type === 'WhatsApp Targeted' || campaign.campaign_type === 'WhatsApp LBA/TGT') {
       actions.selectCampaignType('whatsapp-lba');
+      actions.clearSelectedBrandWl?.();
 
       document.getElementById('wlBrandName').value = campaign.brand_name || '';
       document.getElementById('wlPtName').value = campaign.pt_name || '';
@@ -661,14 +686,13 @@ export class HistoryController {
       actions.selectWlType(campaign.wl_type === 'Targeted' ? 'Targeted' : 'LBA');
       actions.selectWlFormat(campaign.format === 'Carrousel' ? 'Carrousel' : 'Reguler');
 
-      if (campaign.profiling) {
-        document.getElementById('wlProfilingGender').value = campaign.profiling.gender || '';
-        document.getElementById('wlProfilingAge').value = campaign.profiling.age || '';
-        document.getElementById('wlProfilingArpu').value = campaign.profiling.arpu || '';
-        document.getElementById('wlProfilingOs').value = campaign.profiling.operating_system || '';
-        document.getElementById('wlProfilingCardBrand').value = campaign.profiling.card_brand || '';
-        document.getElementById('wlProfilingReligion').value = campaign.profiling.religion || '';
-      }
+      const prof = campaign.profiling || {};
+      document.getElementById('wlProfilingGender').value = prof.gender || '';
+      document.getElementById('wlProfilingAge').value = prof.age || '';
+      document.getElementById('wlProfilingArpu').value = prof.arpu || '';
+      document.getElementById('wlProfilingOs').value = prof.operating_system || '';
+      document.getElementById('wlProfilingCardBrand').value = prof.card_brand || '';
+      document.getElementById('wlProfilingReligion').value = prof.religion || '';
 
       // Rebuild the Campaign Content sections.
       // Legacy campaigns (saved before multi-section support) stored one content block
@@ -734,7 +758,7 @@ export class HistoryController {
 
       setVal('performaxBrandName', campaign.brand_name);
       setVal('performaxPtName', campaign.pt_name);
-      window.smsSelectedLogoUrl = campaign.brand_logo_url || '';
+      window.performaxSelectedLogoUrl = campaign.brand_logo_url || '';
       setVal('performaxMid', campaign.mid);
       setVal('performaxBrandMasking', campaign.brand_masking);
       setVal('performaxInvoiceNumber', campaign.invoice_number);
@@ -824,12 +848,13 @@ export class HistoryController {
     } else {
       // Kuponku SMS (default)
       actions.selectCampaignType('kuponku-sms');
+      actions.clearSelectedBrand?.();
 
       document.getElementById('brandName').value = campaign.brand_name || '';
       document.getElementById('ptName').value = campaign.pt_name || '';
       document.getElementById('mid').value = campaign.mid || '';
       document.getElementById('brandMasking').value = campaign.brand_masking || '';
-      window.smsSelectedLogoUrl = campaign.brand_logo_url || '';
+      window.performaxSelectedLogoUrl = campaign.brand_logo_url || '';
 
       actions.selectSmsServiceType(campaign.service_type || '');
       document.getElementById('invoiceNumber').value = campaign.invoice_number || '';

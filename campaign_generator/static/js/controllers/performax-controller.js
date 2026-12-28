@@ -184,7 +184,7 @@ export class PerformaxController {
       campaign_type: 'Kuponku Performax',
       brand_name: document.getElementById('performaxBrandName').value.trim(),
       pt_name: document.getElementById('performaxPtName').value.trim(),
-      brand_logo_url: window.smsSelectedLogoUrl || '',
+      brand_logo_url: window.performaxSelectedLogoUrl || '',
       mid: document.getElementById('performaxMid').value.trim(),
       brand_masking: document.getElementById('performaxBrandMasking').value.trim(),
       invoice_number: document.getElementById('performaxInvoiceNumber').value.trim(),
@@ -285,7 +285,7 @@ export class PerformaxController {
     const brand = actions.escapeHtml(campaign.brand_name || 'Brand');
     const headline = actions.escapeHtml(campaign.customer_journey.highlight_text || 'Promo Spesial');
     const visual = campaign.customer_journey.key_visual
-      ? `<img src="${actions.escapeAttr(actions.toDirectImageUrl(campaign.customer_journey.key_visual))}" class="lp-visual" alt="Key Visual">`
+      ? `<img src="${actions.escapeAttr(actions.toDirectImageUrl(campaign.customer_journey.key_visual))}" class="lp-visual" alt="Key Visual" onerror="handlePreviewImageError(this, 'lp-visual-missing', 'Image not loaded (check Drive sharing)')">`
       : '<div class="lp-visual-missing">No key visual</div>';
     const timer = '<div class="lp-timer"><div class="lp-timer-box"><div class="lp-timer-num">95</div><div class="lp-timer-lbl">Days</div></div><div class="lp-timer-box"><div class="lp-timer-num">7</div><div class="lp-timer-lbl">Hours</div></div><div class="lp-timer-box"><div class="lp-timer-num">10</div><div class="lp-timer-lbl">Min</div></div><div class="lp-timer-box"><div class="lp-timer-num">16</div><div class="lp-timer-lbl">Sec</div></div></div>';
     const phone = (content, caption) => `<div class="phone"><div class="phone-frame"><div class="phone-notch"></div><div class="phone-screen">${content}</div></div><div class="phone-caption">${caption}</div></div>`;
@@ -397,11 +397,13 @@ export class PerformaxController {
       } else if (key === 'google-ads') {
         rows = `<tr><td>Headlines</td><td>${data.headlines.map((value, index) => `${index + 1}. ${actions.escapeHtml(value)}`).join('<br>')}</td></tr><tr><td>Long Headlines</td><td>${data.long_headlines.map((value, index) => `${index + 1}. ${actions.escapeHtml(value)}`).join('<br>')}</td></tr><tr><td>Descriptions</td><td>${data.descriptions.map((value, index) => `${index + 1}. ${actions.escapeHtml(value)}`).join('<br>')}</td></tr>`;
       } else if (key === 'meta-ads') {
-        rows = `<tr><td>Caption</td><td>${actions.escapeHtml(data.caption) || '-'}</td></tr>`;
+        rows = `<tr><td>Caption</td><td style="white-space:pre-line;">${actions.escapeHtml(data.caption) || '-'}</td></tr>`;
       } else if (key === 'tiktok-ads') {
-        rows = `<tr><td>Key Visual URL</td><td>${data.key_visual ? `<a class="preview-link" href="${actions.escapeAttr(data.key_visual)}" target="_blank">${actions.escapeHtml(data.key_visual)}</a>` : '-'}</td></tr><tr><td>Caption</td><td>${actions.escapeHtml(data.caption) || '-'}</td></tr>`;
+        const kvSafe = actions.safeExternalUrl(data.key_visual);
+        rows = `<tr><td>Key Visual URL</td><td>${kvSafe ? `<a class="preview-link" href="${actions.escapeAttr(kvSafe)}" target="_blank" rel="noopener noreferrer">${actions.escapeHtml(data.key_visual)}</a>` : (actions.escapeHtml(data.key_visual) || '-')}</td></tr><tr><td>Caption</td><td style="white-space:pre-line;">${actions.escapeHtml(data.caption) || '-'}</td></tr>`;
       } else {
-        rows = `<tr><td>Key Visual URL</td><td>${data.key_visual ? `<a class="preview-link" href="${actions.escapeAttr(data.key_visual)}" target="_blank">${actions.escapeHtml(data.key_visual)}</a>` : '-'}</td></tr><tr><td>Title / Headline</td><td>${actions.escapeHtml(data.title) || '-'}</td></tr><tr><td>Description</td><td>${actions.escapeHtml(data.description) || '-'}</td></tr>`;
+        const kvSafe = actions.safeExternalUrl(data.key_visual);
+        rows = `<tr><td>Key Visual URL</td><td>${kvSafe ? `<a class="preview-link" href="${actions.escapeAttr(kvSafe)}" target="_blank" rel="noopener noreferrer">${actions.escapeHtml(data.key_visual)}</a>` : (actions.escapeHtml(data.key_visual) || '-')}</td></tr><tr><td>Title / Headline</td><td>${actions.escapeHtml(data.title) || '-'}</td></tr><tr><td>Description</td><td style="white-space:pre-line;">${actions.escapeHtml(data.description) || '-'}</td></tr>`;
       }
       return `<div class="preview-section"><div class="preview-section-title">${labels[key]}</div><table class="preview-table">${rows}</table></div>`;
     }).join('');
@@ -417,7 +419,8 @@ export class PerformaxController {
   }
 
   resetPerformaxForm() {
-    window.smsSelectedLogoUrl = '';
+    window.performaxSelectedLogoUrl = '';
+    actions.clearSelectedBrandPerformax?.();
     document.querySelectorAll('#performax-panel input, #performax-panel textarea').forEach(el => { if (el.type === 'checkbox') el.checked = false; else el.value = ''; });
     document.getElementById('performaxOutletMode').value = '';
     document.getElementById('performaxOutletManualWrap').style.display = 'none';
@@ -439,6 +442,10 @@ export class PerformaxController {
     }
     document.getElementById('performaxPreview').innerHTML = '<div class="preview-empty">Preview akan muncul setelah informasi campaign dilengkapi dan Anda memilih Buat preview &amp; generate CV.</div>';
     window.performaxCampaignData = null;
+    if (window.editingHistoryId) window.editingHistoryId.performax = null;
+    actions.updateEditingRibbon?.('performax');
+    if (window.pdfBlobUrl) window.pdfBlobUrl.performax = null;
+    state.lastPdfLink.performax = null;
     actions.setPerformaxSmsBroadcastTime('');
     actions.syncPerformaxRoleUi(state.userRole);
     actions.updatePerformaxSelection();

@@ -36,10 +36,11 @@
         <div class="card">
           <div class="card-title">Detail campaign</div>
           <div class="field">
-            <div style="display:flex; gap:8px;">
-              <button type="button" id="lbaSubtypeLBA" class="type-btn active" onclick="selectLbaGlobalSubType('LBA')" style="flex:1;">LBA</button>
-              <button type="button" id="lbaSubtypeTargeted" class="type-btn" onclick="selectLbaGlobalSubType('Targeted')" style="flex:1;">Targeted</button>
-            </div>
+            <label>Tipe Campaign</label>
+            <select id="lbaSubtypeSelect" onchange="selectLbaGlobalSubType(this.value)">
+              <option value="LBA">LBA</option>
+              <option value="Targeted">Targeted</option>
+            </select>
           </div>
           <div class="field-row">
             <div class="field">

@@ -48,35 +48,29 @@ export class WhatsappController {
   }
 
   selectWlType(wlType) {
-    window.wlType = wlType;
-    const lbaBtn = document.getElementById('btn-wl-type-LBA');
-    const tgtBtn = document.getElementById('btn-wl-type-Targeted');
-    lbaBtn.classList.toggle('active', wlType === 'LBA');
-    tgtBtn.classList.toggle('active', wlType === 'Targeted');
-    lbaBtn.setAttribute('aria-pressed', wlType === 'LBA' ? 'true' : 'false');
-    tgtBtn.setAttribute('aria-pressed', wlType === 'Targeted' ? 'true' : 'false');
+    const normalized = wlType === 'Targeted' ? 'Targeted' : 'LBA';
+    window.wlType = normalized;
+    const sel = document.getElementById('wlTypeSelect');
+    if (sel) sel.value = normalized;
     // Long-Lat only means something for LBA (location-based) campaigns, so hide it
     // across every Campaign Content section when the campaign is Targeted.
     document.querySelectorAll('#wlContentList .wl-longLatField').forEach(el => {
-      el.style.display = wlType === 'LBA' ? 'block' : 'none';
+      el.style.display = normalized === 'LBA' ? 'block' : 'none';
     });
   }
 
   selectWlFormat(format) {
-    window.wlFormat = format;
-    const regBtn = document.getElementById('btn-wl-format-Reguler');
-    const carBtn = document.getElementById('btn-wl-format-Carrousel');
-    regBtn.classList.toggle('active', format === 'Reguler');
-    carBtn.classList.toggle('active', format === 'Carrousel');
-    regBtn.setAttribute('aria-pressed', format === 'Reguler' ? 'true' : 'false');
-    carBtn.setAttribute('aria-pressed', format === 'Carrousel' ? 'true' : 'false');
+    const normalized = format === 'Carrousel' ? 'Carrousel' : 'Reguler';
+    window.wlFormat = normalized;
+    const sel = document.getElementById('wlFormatSelect');
+    if (sel) sel.value = normalized;
     document.querySelectorAll('#wlContentList .wl-reguler-fields').forEach(el => {
-      el.style.display = format === 'Reguler' ? 'block' : 'none';
+      el.style.display = normalized === 'Reguler' ? 'block' : 'none';
     });
     document.querySelectorAll('#wlContentList .wl-carrousel-fields').forEach(el => {
-      el.style.display = format === 'Carrousel' ? 'block' : 'none';
+      el.style.display = normalized === 'Carrousel' ? 'block' : 'none';
     });
-    if (format === 'Carrousel') {
+    if (normalized === 'Carrousel') {
       // Carrousel needs at least one card per section to be valid — seed any empty one.
       document.querySelectorAll('#wlContentList .wl-content-section').forEach(sec => {
         if (!sec.querySelector('.wl-cards-list').children.length) {
@@ -98,7 +92,7 @@ export class WhatsappController {
     const input = sec.querySelector('.wl-wording');
     const countEl = sec.querySelector('.wl-wordingCount');
     const warnEl = sec.querySelector('.wl-wordingWarning');
-    const limit = state.userRole === 'sales' ? 480 : 980;
+    const limit = state.userRole === 'sales' ? 500 : 550;
     const length = input.value.length;
     countEl.textContent = length + '/' + limit;
     if (length > limit) {
@@ -127,10 +121,20 @@ export class WhatsappController {
     }
   }
 
+  downloadWlKeyVisual(btn) {
+    const sec = btn.closest('.wl-content-section');
+    if (!sec) return;
+    const url = sec.querySelector('.wl-keyVisual')?.value?.trim() || '';
+    const brand = (document.getElementById('wlBrandName')?.value || 'key_visual').trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const idx = Array.from(document.querySelectorAll('#wlContentList .wl-content-section')).indexOf(sec) + 1;
+    actions.downloadSavedKeyVisual(url, `${brand}_wa_kv_${idx || 1}`);
+  }
+
   onWlKeyVisualUrlInput(input) {
     const sec = input.closest('.wl-content-section');
     if (!sec) return;
-    if (input.value.trim()) {
+    const trimmed = input.value.trim();
+    if (trimmed) {
       const hidden = sec.querySelector('.wl-keyVisualDataUrl');
       const preview = sec.querySelector('.wl-keyVisualUploadPreview');
       const fileInput = sec.querySelector('.wl-keyVisualFile');
@@ -139,6 +143,8 @@ export class WhatsappController {
       if (fileInput) fileInput.value = '';
       if (preview) preview.style.display = 'none';
     }
+    const hasPending = Boolean(this._pendingWlFiles.get(sec) || sec.querySelector('.wl-keyVisualDataUrl')?.value?.trim());
+    actions.syncKeyVisualDownloadBtn?.(sec.querySelector('.wl-downloadKeyVisualBtn'), trimmed, hasPending);
   }
 
   clearWlKeyVisualUpload(btn) {
@@ -155,6 +161,7 @@ export class WhatsappController {
     if (thumb) thumb.src = '';
     if (nameEl) nameEl.textContent = '';
     if (preview) preview.style.display = 'none';
+    actions.syncKeyVisualDownloadBtn?.(sec.querySelector('.wl-downloadKeyVisualBtn'), sec.querySelector('.wl-keyVisual')?.value?.trim() || '', false);
   }
 
   async handleWlKeyVisualFile(fileInput) {
@@ -180,6 +187,7 @@ export class WhatsappController {
       if (thumb) thumb.src = dataUrl;
       if (nameEl) nameEl.textContent = file.name || 'Gambar siap diunggah ke Drive';
       if (preview) preview.style.display = 'flex';
+      actions.syncKeyVisualDownloadBtn?.(sec.querySelector('.wl-downloadKeyVisualBtn'), '', true);
     } catch (err) {
       alert(err.message || 'Gagal memproses gambar.');
     }
@@ -200,10 +208,22 @@ export class WhatsappController {
     }
   }
 
+  downloadWlCardImage(btn) {
+    const card = btn.closest('.wl-card');
+    if (!card) return;
+    const sec = card.closest('.wl-content-section');
+    const url = card.querySelector('.wc-image')?.value?.trim() || '';
+    const brand = (document.getElementById('wlBrandName')?.value || 'key_visual').trim().replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const secIdx = sec ? (Array.from(document.querySelectorAll('#wlContentList .wl-content-section')).indexOf(sec) + 1) : 1;
+    const cardIdx = sec ? (Array.from(sec.querySelectorAll('.wl-card')).indexOf(card) + 1) : 1;
+    actions.downloadSavedKeyVisual(url, `${brand}_wa_card_${secIdx}_${cardIdx}`);
+  }
+
   onWlCardImageUrlInput(input) {
     const card = input.closest('.wl-card');
     if (!card) return;
-    if (input.value.trim()) {
+    const trimmed = input.value.trim();
+    if (trimmed) {
       const hidden = card.querySelector('.wc-imageDataUrl');
       const preview = card.querySelector('.wc-imageUploadPreview');
       const fileInput = card.querySelector('.wc-imageFile');
@@ -212,6 +232,8 @@ export class WhatsappController {
       if (fileInput) fileInput.value = '';
       if (preview) preview.style.display = 'none';
     }
+    const hasPending = Boolean(this._pendingCardFiles.get(card) || card.querySelector('.wc-imageDataUrl')?.value?.trim());
+    actions.syncKeyVisualDownloadBtn?.(card.querySelector('.wc-downloadImageBtn'), trimmed, hasPending);
   }
 
   clearWlCardImageUpload(btn) {
@@ -228,6 +250,7 @@ export class WhatsappController {
     if (thumb) thumb.src = '';
     if (nameEl) nameEl.textContent = '';
     if (preview) preview.style.display = 'none';
+    actions.syncKeyVisualDownloadBtn?.(card.querySelector('.wc-downloadImageBtn'), card.querySelector('.wc-image')?.value?.trim() || '', false);
   }
 
   async handleWlCardImageFile(fileInput) {
@@ -253,6 +276,7 @@ export class WhatsappController {
       if (thumb) thumb.src = dataUrl;
       if (nameEl) nameEl.textContent = file.name || 'Gambar siap diunggah ke Drive';
       if (preview) preview.style.display = 'flex';
+      actions.syncKeyVisualDownloadBtn?.(card.querySelector('.wc-downloadImageBtn'), '', true);
     } catch (err) {
       alert(err.message || 'Gagal memproses gambar.');
     }
@@ -279,7 +303,7 @@ export class WhatsappController {
     const hasButton2 = !!(data.buttonText2 || data.cta2);
     const rawKeyVisual = String(data.keyVisual || '').trim();
     const isDataUrl = /^data:image\//i.test(rawKeyVisual);
-    const wordingLimit = state.userRole === 'sales' ? 480 : 980;
+    const wordingLimit = state.userRole === 'sales' ? 500 : 550;
     return `
       <div class="content-section wl-content-section" id="wl-content-section-${id}" data-section-id="${id}">
         <div class="content-section-header">
@@ -298,6 +322,7 @@ export class WhatsappController {
             <div style="display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;">
               <input type="file" class="wl-keyVisualFile" accept="image/*" style="display:none;" onchange="handleWlKeyVisualFile(this)">
               <button type="button" class="icon-btn wl-uploadKeyVisualBtn" onclick="triggerWlKeyVisualUpload(this)">📷 Upload Gambar</button>
+              <button type="button" class="icon-btn wl-downloadKeyVisualBtn" onclick="downloadWlKeyVisual(this)" ${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawKeyVisual) ? '' : 'disabled style="opacity:0.5; cursor:not-allowed;"'} title="${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawKeyVisual) ? 'Download gambar yang tersimpan di Google Drive' : 'Aktif setelah gambar tersimpan valid di folder Google Drive'}">⬇ Download Gambar</button>
               <span class="field-hint" style="margin:0;">atau tempel URL gambar di atas</span>
             </div>
             <div class="wl-keyVisualUploadPreview" style="display:${isDataUrl ? 'flex' : 'none'}; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid #dde3ea; border-radius:6px; background:#f8fafc;">
@@ -501,6 +526,7 @@ export class WhatsappController {
           <div style="display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;">
             <input type="file" class="wc-imageFile" accept="image/*" style="display:none;" onchange="handleWlCardImageFile(this)">
             <button type="button" class="icon-btn wc-uploadImageBtn" onclick="triggerWlCardImageUpload(this)">📷 Upload Gambar</button>
+            <button type="button" class="icon-btn wc-downloadImageBtn" onclick="downloadWlCardImage(this)" ${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawImage) ? '' : 'disabled style="opacity:0.5; cursor:not-allowed;"'} title="${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawImage) ? 'Download gambar yang tersimpan di Google Drive' : 'Aktif setelah gambar tersimpan valid di folder Google Drive'}">⬇ Download Gambar</button>
             <span class="field-hint" style="margin:0;">atau tempel URL gambar di atas</span>
           </div>
           <div class="wc-imageUploadPreview" style="display:${isDataUrl ? 'flex' : 'none'}; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid #dde3ea; border-radius:6px; background:#f8fafc;">
@@ -632,8 +658,9 @@ export class WhatsappController {
       if (!buttons || !buttons.length) return '';
       return `<div class="wa-card-buttons">${buttons.map(b => {
         const label = b.text || 'Learn More';
-        return b.cta
-          ? `<a href="${actions.escapeAttr(b.cta)}" target="_blank" class="wa-card-button">${actions.waIconLink('#039be5')}<span>${actions.escapeHtml(label)}</span></a>`
+        const safeCta = actions.safeExternalUrl(b.cta);
+        return safeCta
+          ? `<a href="${actions.escapeAttr(safeCta)}" target="_blank" rel="noopener noreferrer" class="wa-card-button">${actions.waIconLink('#039be5')}<span>${actions.escapeHtml(label)}</span></a>`
           : `<div class="wa-card-button"><span>${actions.escapeHtml(label)}</span></div>`;
       }).join('')}</div>`;
     }
@@ -790,8 +817,8 @@ export class WhatsappController {
         alert('Please fill Campaign Wording in ' + label + '.');
         return;
       }
-      if (isSales && wording.length > 480) {
-        alert('Campaign Wording maksimal 480 karakter untuk mode Sales (' + label + ').');
+      if (isSales && wording.length > 500) {
+        alert('Campaign Wording maksimal 500 karakter untuk mode Sales (' + label + ').');
         return;
       }
       const location = sec.querySelector('.wl-location').value;
@@ -825,15 +852,18 @@ export class WhatsappController {
         let resolvedKeyVisual = keyVisual;
         const pendingFile = this._pendingWlFiles.get(sec) || null;
         const hiddenVal = sec.querySelector('.wl-keyVisualDataUrl')?.value?.trim() || '';
-        const shouldUpload = Boolean(pendingFile || /^data:image\//i.test(hiddenVal)) && (state.historyBackendUrl || state.useHistoryProxy);
+        const urlVal = sec.querySelector('.wl-keyVisual')?.value?.trim() || '';
+        const hasFileOrData = Boolean(pendingFile || /^data:image\//i.test(hiddenVal));
+        const hasUncopiedUrl = !hasFileOrData && /^https?:\/\//i.test(urlVal) && !actions.isKeyVisualUrlAlreadyUploaded(urlVal);
+        const shouldUpload = (hasFileOrData || hasUncopiedUrl) && (state.historyBackendUrl || state.useHistoryProxy);
         if (shouldUpload) {
           const periodMonth = actions.formatPeriodMonthId(campaignDates[0]);
           if (!periodMonth) {
-            alert(`Isi tanggal Periode Campaign (${label}) dengan format dd/mm/yyyy sebelum mengunggah key visual ke Google Drive.`);
+            alert(`Isi tanggal Periode Campaign (${label}) dengan format dd/mm/yyyy sebelum menyalin/mengunggah key visual ke Google Drive.`);
             return;
           }
           if (typeof actions.showToast === 'function') {
-            actions.showToast(`Mengunggah key visual (${label}) ke Google Drive...`);
+            actions.showToast(`Menyimpan key visual (${label}) ke Google Drive...`);
           }
           try {
             resolvedKeyVisual = await actions.uploadKeyVisualToDrive({
@@ -841,7 +871,8 @@ export class WhatsappController {
               periodMonth,
               file: pendingFile,
               compactDataUrl: hiddenVal,
-              fallbackFilename: `wa_kv_${i + 1}.jpg`,
+              sourceUrl: hasUncopiedUrl ? urlVal : '',
+              fallbackFilename: hasUncopiedUrl ? '' : `wa_kv_${i + 1}.jpg`,
             });
             const urlInput = sec.querySelector('.wl-keyVisual');
             const hidden = sec.querySelector('.wl-keyVisualDataUrl');
@@ -852,8 +883,9 @@ export class WhatsappController {
             if (hidden) hidden.value = '';
             if (fileInput) fileInput.value = '';
             if (preview) preview.style.display = 'none';
+            actions.syncKeyVisualDownloadBtn?.(sec.querySelector('.wl-downloadKeyVisualBtn'), resolvedKeyVisual, false);
           } catch (err) {
-            alert(`Gagal mengunggah key visual (${label}) ke Google Drive: ` + (err.message || err));
+            alert(`Gagal menyimpan key visual (${label}) ke Google Drive: ` + (err.message || err));
             return;
           }
         }
@@ -894,15 +926,18 @@ export class WhatsappController {
           let resolvedImage = image;
           const pendingCardFile = this._pendingCardFiles.get(card) || null;
           const cardHiddenVal = card.querySelector('.wc-imageDataUrl')?.value?.trim() || '';
-          const shouldUploadCard = Boolean(pendingCardFile || /^data:image\//i.test(cardHiddenVal)) && (state.historyBackendUrl || state.useHistoryProxy);
+          const cardUrlVal = card.querySelector('.wc-image')?.value?.trim() || '';
+          const hasCardFileOrData = Boolean(pendingCardFile || /^data:image\//i.test(cardHiddenVal));
+          const hasCardUncopiedUrl = !hasCardFileOrData && /^https?:\/\//i.test(cardUrlVal) && !actions.isKeyVisualUrlAlreadyUploaded(cardUrlVal);
+          const shouldUploadCard = (hasCardFileOrData || hasCardUncopiedUrl) && (state.historyBackendUrl || state.useHistoryProxy);
           if (shouldUploadCard) {
             const periodMonth = actions.formatPeriodMonthId(campaignDates[0]);
             if (!periodMonth) {
-              alert(`Isi tanggal Periode Campaign (${label}) dengan format dd/mm/yyyy sebelum mengunggah gambar card ke Google Drive.`);
+              alert(`Isi tanggal Periode Campaign (${label}) dengan format dd/mm/yyyy sebelum menyalin/mengunggah gambar card ke Google Drive.`);
               return;
             }
             if (typeof actions.showToast === 'function') {
-              actions.showToast(`Mengunggah gambar Card ${cardIdx + 1} (${label}) ke Google Drive...`);
+              actions.showToast(`Menyimpan gambar Card ${cardIdx + 1} (${label}) ke Google Drive...`);
             }
             try {
               resolvedImage = await actions.uploadKeyVisualToDrive({
@@ -910,7 +945,8 @@ export class WhatsappController {
                 periodMonth,
                 file: pendingCardFile,
                 compactDataUrl: cardHiddenVal,
-                fallbackFilename: `wa_card_${i + 1}_${cardIdx + 1}.jpg`,
+                sourceUrl: hasCardUncopiedUrl ? cardUrlVal : '',
+                fallbackFilename: hasCardUncopiedUrl ? '' : `wa_card_${i + 1}_${cardIdx + 1}.jpg`,
               });
               const urlInput = card.querySelector('.wc-image');
               const hidden = card.querySelector('.wc-imageDataUrl');
@@ -921,8 +957,9 @@ export class WhatsappController {
               if (hidden) hidden.value = '';
               if (fileInput) fileInput.value = '';
               if (preview) preview.style.display = 'none';
+              actions.syncKeyVisualDownloadBtn?.(card.querySelector('.wc-downloadImageBtn'), resolvedImage, false);
             } catch (err) {
-              alert(`Gagal mengunggah gambar Card ${cardIdx + 1} (${label}) ke Google Drive: ` + (err.message || err));
+              alert(`Gagal menyimpan gambar Card ${cardIdx + 1} (${label}) ke Google Drive: ` + (err.message || err));
               return;
             }
           }
@@ -1013,8 +1050,9 @@ export class WhatsappController {
 
     const buttonsRowsHtml = (buttons) => buttons.map((b, i) => {
       const label = b.text || `Button ${i + 1}`;
-      const valueHtml = b.cta
-        ? `<a href="${actions.escapeAttr(b.cta)}" target="_blank" class="preview-link">🔗 ${actions.escapeHtml(label)}</a>`
+      const safeCta = actions.safeExternalUrl(b.cta);
+      const valueHtml = safeCta
+        ? `<a href="${actions.escapeAttr(safeCta)}" target="_blank" rel="noopener noreferrer" class="preview-link">🔗 ${actions.escapeHtml(label)}</a>`
         : (actions.escapeHtml(label) || '-');
       return `<tr><td>Button ${i + 1}</td><td>${valueHtml}</td></tr>`;
     }).join('');
@@ -1028,7 +1066,8 @@ export class WhatsappController {
 
     let contentHtml = '';
     wlContents.forEach((ct, idx) => {
-      const overLimit = ct.wording_length > 980;
+      const wordingLen = ct.wording ? ct.wording.length : (ct.wording_length || 0);
+      const overLimit = wordingLen > 550;
       const heading = `Campaign Content ${idx + 1} — ${actions.escapeHtml(campaign.format)}`;
       const metaRows = `
         <tr><td>Periode Campaign</td><td>${actions.escapeHtml(Array.isArray(ct.campaign_dates) ? ct.campaign_dates.join(', ') : '') || '-'}</td></tr>
@@ -1044,7 +1083,7 @@ export class WhatsappController {
             <div class="preview-section-title">${heading}</div>
             ${visualBlockWl(ct.key_visual, 'Key Visual')}
             <div class="sms-box" style="margin-top:10px;">
-              <div class="sms-meta">Campaign Wording (${ct.wording_length} char)${overLimit ? ' <span class="warn">⚠️ OVER 980 CHARS</span>' : ''}</div>
+              <div class="sms-meta">Campaign Wording (${wordingLen} char)${overLimit ? ' <span class="warn">⚠️ OVER 550 CHARS</span>' : ''}</div>
               <div class="sms-text">${actions.escapeHtml(ct.wording)}</div>
             </div>
             <table class="preview-table" style="margin-top:10px;">
@@ -1071,7 +1110,7 @@ export class WhatsappController {
           <div class="preview-section">
             <div class="preview-section-title">${heading}</div>
             <div class="sms-box">
-              <div class="sms-meta">Campaign Wording (${ct.wording_length} char)${overLimit ? ' <span class="warn">⚠️ OVER 980 CHARS</span>' : ''}</div>
+              <div class="sms-meta">Campaign Wording (${wordingLen} char)${overLimit ? ' <span class="warn">⚠️ OVER 550 CHARS</span>' : ''}</div>
               <div class="sms-text">${actions.escapeHtml(ct.wording)}</div>
             </div>
             <table class="preview-table" style="margin:10px 0;">
@@ -1134,7 +1173,7 @@ export class WhatsappController {
 
   copyPreviewWl() {
     const content = document.getElementById('wlPreview').innerText;
-    navigator.clipboard.writeText(content).then(() => alert('Preview copied to clipboard!'));
+    actions.copyTextToClipboard(content, 'Preview copied to clipboard!');
   }
 
   resetFormWl() {
@@ -1173,5 +1212,9 @@ export class WhatsappController {
 
     document.getElementById('wlPreview').innerHTML = '<div class="preview-empty">Preview akan muncul setelah informasi campaign dilengkapi dan Anda memilih Buat preview &amp; generate CV.</div>';
     window.wlCampaignData = null;
+    if (window.editingHistoryId) window.editingHistoryId.wl = null;
+    actions.updateEditingRibbon?.('wl');
+    if (window.pdfBlobUrl) window.pdfBlobUrl.wl = null;
+    state.lastPdfLink.wl = null;
   }
 }

@@ -7,6 +7,7 @@ export class PdfController {
 
   autoGenerateAndSavePDF(kind, previewElementId, campaignData) {
     window.pdfBlobUrl[kind] = null; // reset while (re)generating
+    state.lastPdfLink[kind] = null; // avoid emailing a stale link if upload fails
     actions.setSendEmailButtonEnabled(kind, false); // block Send Email until this finishes
     const p = actions
       .exportPreviewToPDF(previewElementId, campaignData, 0, "auto")
@@ -346,7 +347,7 @@ export class PdfController {
         return;
       }
 
-      if (mode === "email" && !state.historyBackendUrl) {
+      if (mode === "email" && !state.historyBackendUrl && !state.useHistoryProxy) {
         alert("To send the PDF by email, first connect Campaign History (paste the Apps Script Web App URL). This uploads the PDF to Drive so it can be shared via link.");
         reject(new Error("History not connected"));
         return;
@@ -1209,7 +1210,7 @@ export class PdfController {
     // ===== Brand Information ===== (skipped for SMS LBA/Targeted, Medsos, and WhatsApp LBA/TGT, which have their own dedicated sections below)
     const isLbaType = campaignData.campaign_type === "SMS LBA/TGT" || campaignData.campaign_type === "SMS LBA" || campaignData.campaign_type === "SMS Targeted";
     const isMedsosType = campaignData.campaign_type === "Medsos";
-    const isWlType = campaignData.campaign_type === "WhatsApp LBA" || campaignData.campaign_type === "WhatsApp Targeted";
+    const isWlType = campaignData.campaign_type === "WhatsApp LBA" || campaignData.campaign_type === "WhatsApp Targeted" || campaignData.campaign_type === "WhatsApp LBA/TGT";
     const skipGenericSections = isLbaType || isMedsosType || isWlType;
     if (!skipGenericSections) {
       renderSection(() => {
@@ -1279,6 +1280,7 @@ export class PdfController {
           } else if (key === "meta-ads") {
             kvRow("Caption", data.caption);
           } else if (key === "tiktok-ads") {
+            if (data.key_visual) kvRow("Key Visual URL", data.key_visual);
             kvRow("Caption", data.caption);
           } else if (key === "google-ads") {
             const numbered = (values) =>
@@ -1291,6 +1293,7 @@ export class PdfController {
             kvRow("Long Headline", numbered(data.long_headlines));
             kvRow("Description", numbered(data.descriptions));
           } else if (key === "openai-ads") {
+            if (data.key_visual) kvRow("Key Visual URL", data.key_visual);
             kvRow("Title / Headline", data.title);
             kvRow("Description", data.description);
           }
@@ -1326,13 +1329,20 @@ export class PdfController {
           renderSection(() => {
             sectionTitle("Campaign Content " + (idx + 1) + " (" + c.campaign_type + ")", SECTION_ACCENT);
             kvRow("Sender", c.sender);
-            paragraphNoSplit("Wording (" + (c.wording_length || 0) + " char):", c.wording);
+            paragraphNoSplit("Wording (" + (c.wording ? c.wording.length : (c.wording_length || 0)) + " char):", c.wording);
             kvRow("ARPU", c.arpu);
             kvRow("Impressions", c.impression);
             kvRow("Delivery Date", c.delivery_date);
             kvRow("Delivery Time", c.delivery_time);
             kvRow("Gender", c.gender);
             kvRow("Age", c.age);
+            if (c.sub_type === "Targeted") {
+              kvRow("Tipe OS Handphone", c.handphone_os_type);
+              kvRow("Tingkat Pengeluaran Rumah Tangga", c.household_expenditure);
+              kvRow("Status Pernikahan", c.marital_status);
+              kvRow("Lifestyle Segment", c.lifestyle_segment);
+              kvRow("Agama", c.religion);
+            }
             kvRow("Location", c.location);
             if (c.sub_type === "LBA") kvRow("Long-Lat", c.long_lat);
             kvRow("UAT Number", c.uat_number);
@@ -1436,7 +1446,7 @@ export class PdfController {
           sectionTitle("Campaign Content " + (idx + 1) + " — " + (campaignData.format || "Reguler"), SECTION_ACCENT);
 
           if (campaignData.format === "Carrousel") {
-            paragraphWording("Campaign Wording (" + (ct.wording_length || 0) + " char):", ct.wording);
+            paragraphWording("Campaign Wording (" + (ct.wording ? ct.wording.length : (ct.wording_length || 0)) + " char):", ct.wording);
             kvRow("Campaign Period", Array.isArray(ct.campaign_dates) ? ct.campaign_dates.join(", ") : "");
             kvRow("Location", ct.location);
             if (campaignData.wl_type === "LBA" && ct.long_lat) kvRow("Long-Lat", ct.long_lat);
@@ -1462,7 +1472,7 @@ export class PdfController {
             if (ct.key_visual) {
               embedImageWithLabel(ct.key_visual, "Key Visual:", 75);
             }
-            paragraphWording("Campaign Wording (" + (ct.wording_length || 0) + " char):", ct.wording);
+            paragraphWording("Campaign Wording (" + (ct.wording ? ct.wording.length : (ct.wording_length || 0)) + " char):", ct.wording);
             kvRow("Campaign Period", Array.isArray(ct.campaign_dates) ? ct.campaign_dates.join(", ") : "");
             kvRow("Location", ct.location);
             if (campaignData.wl_type === "LBA" && ct.long_lat) kvRow("Long-Lat", ct.long_lat);
@@ -1513,7 +1523,7 @@ export class PdfController {
         }
 
         let driveLinkPromise = Promise.resolve(null);
-        if (state.historyBackendUrl) {
+        if (state.historyBackendUrl || state.useHistoryProxy) {
           try {
             const pdfBase64 = pdf.output("datauristring").split(",")[1];
             driveLinkPromise = actions

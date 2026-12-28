@@ -211,7 +211,24 @@ class ImageProxyView(MethodView):
         if err:
             return err
         content, content_type = ImageProxyService().fetch(request.args.get("url", ""))
-        return Response(content, mimetype=content_type, headers={"Cache-Control": "public, max-age=300"})
+        headers = {"Cache-Control": "public, max-age=300"}
+        if request.args.get("download") in {"1", "true", "yes"}:
+            ext_map = {
+                "image/jpeg": ".jpg",
+                "image/jpg": ".jpg",
+                "image/png": ".png",
+                "image/webp": ".webp",
+                "image/gif": ".gif",
+            }
+            default_ext = ext_map.get(content_type.split(";", 1)[0].strip().lower(), ".jpg")
+            raw_name = (request.args.get("filename") or "").strip()
+            safe_name = "".join(ch for ch in raw_name if ch.isalnum() or ch in "._- ").strip()
+            if not safe_name:
+                safe_name = f"key_visual{default_ext}"
+            elif "." not in safe_name:
+                safe_name += default_ext
+            headers["Content-Disposition"] = f'attachment; filename="{safe_name}"'
+        return Response(content, mimetype=content_type, headers=headers)
 
 
 class KeyVisualUploadView(MethodView):

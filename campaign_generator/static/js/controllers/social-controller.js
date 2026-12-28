@@ -41,6 +41,7 @@ export class SocialController {
           <div class="field">
             <label>Gender</label>
             <select class="mc-gender">
+              <option value=""${!data.gender ? ' selected' : ''}>-</option>
               <option value="Pria"${data.gender === 'Pria' ? ' selected' : ''}>Pria</option>
               <option value="Wanita"${data.gender === 'Wanita' ? ' selected' : ''}>Wanita</option>
               <option value="Pria & Wanita"${data.gender === 'Pria & Wanita' ? ' selected' : ''}>Pria & Wanita</option>
@@ -270,7 +271,7 @@ export class SocialController {
       ctaLink = actions.buildInstagramProfileLink(c.instagram_profile_link);
     } else if (c.cta_type === 'URL' && c.cta_value) {
       ctaLabel = 'Learn More';
-      ctaLink = c.cta_value;
+      ctaLink = actions.safeExternalUrl(c.cta_value);
     }
 
     const captionText = c.caption || '';
@@ -290,7 +291,7 @@ export class SocialController {
               </div>
               <div class="ig-post-image-wrap">${imageHtml}</div>
               ${ctaLink
-                ? `<a href="${actions.escapeAttr(ctaLink)}" target="_blank" class="ig-cta-bar" style="text-decoration:none;"><span>${actions.escapeHtml(ctaLabel)}</span><span>›</span></a>`
+                ? `<a href="${actions.escapeAttr(ctaLink)}" target="_blank" rel="noopener noreferrer" class="ig-cta-bar" style="text-decoration:none;"><span>${actions.escapeHtml(ctaLabel)}</span><span>›</span></a>`
                 : `<div class="ig-cta-bar"><span>${actions.escapeHtml(ctaLabel)}</span><span>›</span></div>`
               }
               <div class="ig-actions-row">
@@ -324,11 +325,12 @@ export class SocialController {
       })));
       return journeys.map((jc, j) => {
         const igName = jc.instagram_name || campaign.brand_name || 'yourbrand';
-        const initial = actions.escapeHtml((igName[0] || 'B').toUpperCase());
+        const rawInitial = (igName[0] || 'B').toUpperCase();
+        const initial = actions.escapeHtml(rawInitial);
         let avatarHtml;
         if (campaign.brand_logo_url) {
           const logoSrc = actions.toDirectImageUrl(campaign.brand_logo_url);
-          avatarHtml = `<img src="${actions.escapeAttr(logoSrc)}" alt="Avatar" onerror="this.parentNode.textContent='${initial}'">`;
+          avatarHtml = `<img src="${actions.escapeAttr(logoSrc)}" alt="Avatar" data-fallback="${actions.escapeAttr(rawInitial)}" onerror="this.parentNode.textContent=this.dataset.fallback || 'B'">`;
         } else {
           avatarHtml = initial;
         }
@@ -411,8 +413,8 @@ export class SocialController {
         gender: section.querySelector('.mc-gender').value,
         age: section.querySelector('.mc-age').value,
         cta_type: ctaType,
-        cta_value: section.querySelector('.mc-ctaValue').value,
-        instagram_profile_link: section.querySelector('.mc-instagramProfileLink').value,
+        cta_value: ctaType === 'Profil Instagram' ? '' : section.querySelector('.mc-ctaValue').value.trim(),
+        instagram_profile_link: ctaType === 'Profil Instagram' ? section.querySelector('.mc-instagramProfileLink').value.trim() : '',
         pretext: ctaType === 'WhatsApp' ? section.querySelector('.mc-pretext').value : '',
         extra_ctas: actions.collectMedsosExtraCtas(section),
         keyword: section.querySelector('.mc-keyword').value,
@@ -431,6 +433,7 @@ export class SocialController {
       brand_name: brandName,
       pt_name: document.getElementById('medsosPtName').value.trim(),
       mid: mid,
+      brand_logo_url: window.medsosSelectedLogoUrl || '',
       invoice_number: document.getElementById('medsosInvoiceNumber').value,
       goal_campaign: document.getElementById('medsosGoal').value,
       campaign_period: actions.formatPeriod(startDate, endDate),
@@ -463,7 +466,7 @@ export class SocialController {
             <tr><td>Location</td><td style="white-space:pre-line;">${actions.escapeHtml(c.location) || '-'}</td></tr>
             <tr><td>Budget</td><td>${actions.escapeHtml(c.budget) || '-'}</td></tr>
             <tr><td>Keterangan Budget</td><td style="white-space:pre-line;">${actions.escapeHtml(c.budget_description) || '-'}</td></tr>
-            <tr><td>Gender</td><td>${actions.escapeHtml(c.gender)}</td></tr>
+            <tr><td>Gender</td><td>${actions.escapeHtml(c.gender) || '-'}</td></tr>
             <tr><td>Age</td><td>${actions.escapeHtml(c.age) || '-'}</td></tr>
             <tr><td>CTA Type</td><td>${actions.escapeHtml(c.cta_type)}</td></tr>
             ${c.cta_type === 'Profil Instagram'
@@ -505,7 +508,7 @@ export class SocialController {
           <tr><td>Goal Campaign</td><td>${actions.escapeHtml(campaign.goal_campaign) || '-'}</td></tr>
           <tr><td>Campaign Period</td><td>${actions.escapeHtml(campaign.campaign_period) || '-'}</td></tr>
           <tr><td>Placement</td><td>${actions.escapeHtml(campaign.placement) || '-'}</td></tr>
-          <tr><td>Link Fanpage</td><td>${campaign.link_fanpage ? `<a href="${actions.escapeAttr(campaign.link_fanpage)}" target="_blank" class="preview-link">🔗 ${actions.escapeHtml(campaign.link_fanpage)}</a>` : '-'}</td></tr>
+          <tr><td>Link Fanpage</td><td>${actions.safeExternalUrl(campaign.link_fanpage) ? `<a href="${actions.escapeAttr(actions.safeExternalUrl(campaign.link_fanpage))}" target="_blank" rel="noopener noreferrer" class="preview-link">🔗 ${actions.escapeHtml(campaign.link_fanpage)}</a>` : (actions.escapeHtml(campaign.link_fanpage) || '-')}</td></tr>
         </table>
       </div>
 
@@ -529,7 +532,7 @@ export class SocialController {
 
   copyPreviewMedsos() {
     const content = document.getElementById('medsosPreview').innerText;
-    navigator.clipboard.writeText(content).then(() => alert('Preview copied to clipboard!'));
+    actions.copyTextToClipboard(content, 'Preview copied to clipboard!');
   }
 
   resetFormMedsos() {
@@ -553,5 +556,9 @@ export class SocialController {
 
     document.getElementById('medsosPreview').innerHTML = '<div class="preview-empty">Preview akan muncul setelah informasi campaign dilengkapi dan Anda memilih Buat preview &amp; generate CV.</div>';
     window.medsosCampaignData = null;
+    if (window.editingHistoryId) window.editingHistoryId.medsos = null;
+    actions.updateEditingRibbon?.('medsos');
+    if (window.pdfBlobUrl) window.pdfBlobUrl.medsos = null;
+    state.lastPdfLink.medsos = null;
   }
 }

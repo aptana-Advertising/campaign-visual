@@ -100,9 +100,9 @@ export class BrandController {
     if (nameEl.dataset.selectedBrandName && rawVal !== nameEl.dataset.selectedBrandName) {
       delete nameEl.dataset.selectedBrandName;
       if (tag) tag.classList.remove('show');
-      if (key === 'sms' || key === 'performax') {
-        window.smsSelectedLogoUrl = '';
-      }
+      if (key === 'sms') window.smsSelectedLogoUrl = '';
+      if (key === 'performax') window.performaxSelectedLogoUrl = '';
+      if (key === 'medsos') window.medsosSelectedLogoUrl = '';
     }
 
     const query = rawVal.toLowerCase();
@@ -150,9 +150,9 @@ export class BrandController {
     if (ptEl) ptEl.value = brand.pt || '';
     if (midEl) midEl.value = brand.mid;
     if (maskingEl) maskingEl.value = brand.masking || '';
-    if (key === 'sms' || key === 'performax') {
-      window.smsSelectedLogoUrl = brand.logoUrl || '';
-    }
+    if (key === 'sms') window.smsSelectedLogoUrl = brand.logoUrl || '';
+    if (key === 'performax') window.performaxSelectedLogoUrl = brand.logoUrl || '';
+    if (key === 'medsos') window.medsosSelectedLogoUrl = brand.logoUrl || '';
     if (resultsBox) resultsBox.classList.remove('show');
     if (textEl) textEl.textContent = `✓ ${brand.name} (${brand.mid})`;
     if (tag) tag.classList.add('show');
@@ -177,9 +177,9 @@ export class BrandController {
     if (midEl) midEl.value = '';
     if (maskingEl) maskingEl.value = '';
     if (resultsBox) resultsBox.classList.remove('show');
-    if (key === 'sms' || key === 'performax') {
-      window.smsSelectedLogoUrl = '';
-    }
+    if (key === 'sms') window.smsSelectedLogoUrl = '';
+    if (key === 'performax') window.performaxSelectedLogoUrl = '';
+    if (key === 'medsos') window.medsosSelectedLogoUrl = '';
   }
 
   validateSalesSpreadsheetBrand(key) {
@@ -246,6 +246,10 @@ export class BrandController {
 
     if (!name || !mid) {
       alert('Nama Brand dan MID wajib diisi.');
+      return;
+    }
+    if (logoUrl && !actions.safeExternalUrl?.(logoUrl)) {
+      alert('Logo Brand URL harus menggunakan http:// atau https://.');
       return;
     }
     if (!state.historyBackendUrl && !state.useHistoryProxy) {

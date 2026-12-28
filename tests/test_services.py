@@ -134,6 +134,14 @@ def test_image_proxy_streams_remote_image(client, monkeypatch):
     assert response.mimetype == "image/png"
     assert response.data.startswith(b"\x89PNG")
 
+    dl_resp = client.get("/api/image-proxy", query_string={
+        "url": "https://drive.google.com/file/d/abc123/view",
+        "download": "1",
+        "filename": "Kopi_SMS_KV",
+    })
+    assert dl_resp.status_code == 200
+    assert dl_resp.headers["Content-Disposition"] == 'attachment; filename="Kopi_SMS_KV.png"'
+
 
 def test_image_proxy_candidate_urls_rewrites_drive_links():
     from campaign_generator.services.images import ImageProxyService
@@ -259,3 +267,100 @@ def test_key_visual_upload_validates_and_forwards_to_apps_script(monkeypatch):
         "fileBase64": "iVBORw0KGgo=",
         "uploadedBy": "dev",
     }
+
+
+def test_key_visual_upload_copies_external_and_drive_source_url(monkeypatch):
+    import base64
+
+    from campaign_generator import create_app
+    from campaign_generator.services.history_proxy import HistoryProxyService
+    from campaign_generator.services.images import ImageProxyService
+
+    captured = []
+    sample_bytes = b"\x89PNG\r\n\x1a\nfakeimg"
+
+    def fake_fetch(self, url):
+        return sample_bytes, "image/png"
+
+    def fake_request(self, url, payload=None):
+        captured.append(payload)
+        return {
+            "success": True,
+            "fileId": "copied123",
+            "url": "https://drive.google.com/file/d/copied123/view",
+            "directUrl": "https://drive.google.com/thumbnail?id=copied123&sz=w1600",
+        }
+
+    monkeypatch.setattr(ImageProxyService, "fetch", fake_fetch)
+    monkeypatch.setattr(HistoryProxyService, "_request_json", fake_request)
+
+    app = create_app({
+        "TESTING": True,
+        "AUTH_DISABLED": True,
+        "HISTORY_APPS_SCRIPT_URL": "https://script.google.com/macros/s/fake/exec",
+    })
+    client = app.test_client()
+
+    resp = client.post("/api/key-visual/upload", json={
+        "brandName": "Kopi Kenangan",
+        "periodMonth": "Desember 2026",
+        "sourceUrl": "https://drive.google.com/file/d/SrcDriveId99/view?usp=sharing",
+    })
+    assert resp.status_code == 200
+    assert resp.get_json()["fileId"] == "copied123"
+    assert captured[0]["sourceDriveFileId"] == "SrcDriveId99"
+    assert captured[0]["mimeType"] == "image/png"
+    assert captured[0]["fileBase64"] == base64.b64encode(sample_bytes).decode("ascii")
+
+
+def test_email_draft_includes_whatsapp_multi_section_visuals(client):
+    response = client.post("/api/email/draft", json={
+        "campaign": {
+            "campaign_type": "WhatsApp LBA",
+            "brand_name": "MultiWA",
+            "format": "Reguler",
+            "key_visual": "https://example.com/kv1.jpg",
+            "campaign_contents": [
+                {"key_visual": "https://example.com/kv1.jpg"},
+                {"key_visual": "https://example.com/kv2.jpg"},
+            ],
+        },
+        "pdf_link": "https://example.com/wa-multi.pdf",
+    })
+    assert response.status_code == 200
+    body = response.json["body"]
+    assert "Key Visual Content 1 : https://example.com/kv1.jpg" in body
+    assert "Key Visual Content 2 : https://example.com/kv2.jpg" in body
+
+
+def test_key_visual_upload_sanitizes_non_image_source_filename(monkeypatch):
+    from campaign_generator import create_app
+    from campaign_generator.services.history_proxy import HistoryProxyService
+    from campaign_generator.services.images import ImageProxyService
+
+    captured = []
+
+    def fake_fetch(self, url):
+        return b"\x89PNG\r\n\x1a\nfakeimg", "image/png"
+
+    def fake_request(self, url, payload=None):
+        captured.append(payload)
+        return {"success": True, "fileId": "img1", "url": "https://drive.google.com/file/d/img1/view"}
+
+    monkeypatch.setattr(ImageProxyService, "fetch", fake_fetch)
+    monkeypatch.setattr(HistoryProxyService, "_request_json", fake_request)
+
+    app = create_app({
+        "TESTING": True,
+        "AUTH_DISABLED": True,
+        "HISTORY_APPS_SCRIPT_URL": "https://script.google.com/macros/s/fake/exec",
+    })
+    client = app.test_client()
+
+    resp = client.post("/api/key-visual/upload", json={
+        "brandName": "Kopi Kenangan",
+        "periodMonth": "Desember 2026",
+        "sourceUrl": "https://example.com/render.php?id=99",
+    })
+    assert resp.status_code == 200
+    assert captured[0]["filename"] == "key_visual.png"
