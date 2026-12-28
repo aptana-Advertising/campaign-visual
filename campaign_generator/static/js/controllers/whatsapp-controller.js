@@ -2,6 +2,11 @@ import { campaignApi } from '../api.js';
 import { actions, state } from '../runtime.js';
 
 export class WhatsappController {
+  constructor() {
+    this._pendingWlFiles = new WeakMap();
+    this._pendingCardFiles = new WeakMap();
+  }
+
   createWlDateRowHTML(sectionId, id, value) {
     return `
       <div class="field-row" id="wl-date-row-${id}" style="align-items:flex-end; margin-bottom:8px;">
@@ -129,6 +134,7 @@ export class WhatsappController {
       const hidden = sec.querySelector('.wl-keyVisualDataUrl');
       const preview = sec.querySelector('.wl-keyVisualUploadPreview');
       const fileInput = sec.querySelector('.wl-keyVisualFile');
+      this._pendingWlFiles.delete(sec);
       if (hidden) hidden.value = '';
       if (fileInput) fileInput.value = '';
       if (preview) preview.style.display = 'none';
@@ -143,6 +149,7 @@ export class WhatsappController {
     const thumb = sec.querySelector('.wl-keyVisualThumb');
     const nameEl = sec.querySelector('.wl-keyVisualFileName');
     const fileInput = sec.querySelector('.wl-keyVisualFile');
+    this._pendingWlFiles.delete(sec);
     if (hidden) hidden.value = '';
     if (fileInput) fileInput.value = '';
     if (thumb) thumb.src = '';
@@ -167,10 +174,84 @@ export class WhatsappController {
       const preview = sec.querySelector('.wl-keyVisualUploadPreview');
       const thumb = sec.querySelector('.wl-keyVisualThumb');
       const nameEl = sec.querySelector('.wl-keyVisualFileName');
+      this._pendingWlFiles.set(sec, file);
       if (urlInput) urlInput.value = '';
       if (hidden) hidden.value = dataUrl;
       if (thumb) thumb.src = dataUrl;
-      if (nameEl) nameEl.textContent = file.name || 'Gambar terunggah';
+      if (nameEl) nameEl.textContent = file.name || 'Gambar siap diunggah ke Drive';
+      if (preview) preview.style.display = 'flex';
+    } catch (err) {
+      alert(err.message || 'Gagal memproses gambar.');
+    }
+  }
+
+  getWlCardImage(card) {
+    const uploaded = card.querySelector('.wc-imageDataUrl')?.value?.trim() || '';
+    if (uploaded) return uploaded;
+    return card.querySelector('.wc-image')?.value?.trim() || '';
+  }
+
+  triggerWlCardImageUpload(btn) {
+    const card = btn.closest('.wl-card');
+    const fileInput = card ? card.querySelector('.wc-imageFile') : null;
+    if (fileInput) {
+      fileInput.value = '';
+      fileInput.click();
+    }
+  }
+
+  onWlCardImageUrlInput(input) {
+    const card = input.closest('.wl-card');
+    if (!card) return;
+    if (input.value.trim()) {
+      const hidden = card.querySelector('.wc-imageDataUrl');
+      const preview = card.querySelector('.wc-imageUploadPreview');
+      const fileInput = card.querySelector('.wc-imageFile');
+      this._pendingCardFiles.delete(card);
+      if (hidden) hidden.value = '';
+      if (fileInput) fileInput.value = '';
+      if (preview) preview.style.display = 'none';
+    }
+  }
+
+  clearWlCardImageUpload(btn) {
+    const card = btn.closest('.wl-card');
+    if (!card) return;
+    const hidden = card.querySelector('.wc-imageDataUrl');
+    const preview = card.querySelector('.wc-imageUploadPreview');
+    const thumb = card.querySelector('.wc-imageThumb');
+    const nameEl = card.querySelector('.wc-imageFileName');
+    const fileInput = card.querySelector('.wc-imageFile');
+    this._pendingCardFiles.delete(card);
+    if (hidden) hidden.value = '';
+    if (fileInput) fileInput.value = '';
+    if (thumb) thumb.src = '';
+    if (nameEl) nameEl.textContent = '';
+    if (preview) preview.style.display = 'none';
+  }
+
+  async handleWlCardImageFile(fileInput) {
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) return;
+    if (file.type && !file.type.startsWith('image/')) {
+      alert('Pilih file gambar (JPG, PNG, WEBP, dll).');
+      fileInput.value = '';
+      return;
+    }
+    const card = fileInput.closest('.wl-card');
+    if (!card) return;
+    try {
+      const dataUrl = await actions.readImageFileAsCompactDataUrl(file);
+      const urlInput = card.querySelector('.wc-image');
+      const hidden = card.querySelector('.wc-imageDataUrl');
+      const preview = card.querySelector('.wc-imageUploadPreview');
+      const thumb = card.querySelector('.wc-imageThumb');
+      const nameEl = card.querySelector('.wc-imageFileName');
+      this._pendingCardFiles.set(card, file);
+      if (urlInput) urlInput.value = '';
+      if (hidden) hidden.value = dataUrl;
+      if (thumb) thumb.src = dataUrl;
+      if (nameEl) nameEl.textContent = file.name || 'Gambar siap diunggah ke Drive';
       if (preview) preview.style.display = 'flex';
     } catch (err) {
       alert(err.message || 'Gagal memproses gambar.');
@@ -343,8 +424,11 @@ export class WhatsappController {
   duplicateWlContentSection(id) {
     const sec = document.getElementById('wl-content-section-' + id);
     if (!sec) return;
-    const cards = Array.from(sec.querySelectorAll('.wl-card')).map(card => ({
-      image: card.querySelector('.wc-image').value,
+    const pendingWlFile = this._pendingWlFiles.get(sec);
+    const cardEls = Array.from(sec.querySelectorAll('.wl-card'));
+    const pendingCardFiles = cardEls.map(card => this._pendingCardFiles.get(card) || null);
+    const cards = cardEls.map(card => ({
+      image: actions.getWlCardImage(card),
       promoWording: card.querySelector('.wc-promoWording').value,
       buttonText1: card.querySelector('.wc-buttonText1').value,
       cta1: card.querySelector('.wc-cta1').value,
@@ -366,6 +450,22 @@ export class WhatsappController {
       cta2: sec.querySelector('.wl-linkCta2').value,
       cards: cards
     });
+    const newestSec = document.getElementById('wl-content-section-' + state.wlContentSectionCount);
+    if (newestSec) {
+      if (pendingWlFile) {
+        this._pendingWlFiles.set(newestSec, pendingWlFile);
+        const nameEl = newestSec.querySelector('.wl-keyVisualFileName');
+        if (nameEl) nameEl.textContent = pendingWlFile.name || 'Gambar siap diunggah ke Drive';
+      }
+      const newestCards = Array.from(newestSec.querySelectorAll('.wl-card'));
+      pendingCardFiles.forEach((pf, idx) => {
+        if (pf && newestCards[idx]) {
+          this._pendingCardFiles.set(newestCards[idx], pf);
+          const nameEl = newestCards[idx].querySelector('.wc-imageFileName');
+          if (nameEl) nameEl.textContent = pf.name || 'Gambar siap diunggah ke Drive';
+        }
+      });
+    }
   }
 
   removeWlContentSection(id) {
@@ -382,6 +482,8 @@ export class WhatsappController {
   createWlCardHTML(id, data) {
     data = data || {};
     const hasButton2 = !!(data.buttonText2 || data.cta2);
+    const rawImage = String(data.image || '').trim();
+    const isDataUrl = /^data:image\//i.test(rawImage);
     return `
       <div class="content-section wl-card" id="wl-card-${id}" data-section-id="${id}">
         <div class="content-section-header">
@@ -394,7 +496,18 @@ export class WhatsappController {
 
         <div class="field">
           <label>Campaign Image (URL)</label>
-          <input type="url" class="wc-image" placeholder="https://example.com/image.jpg" value="${actions.escapeAttr(data.image)}">
+          <input type="url" class="wc-image" placeholder="https://example.com/image.jpg" value="${isDataUrl ? '' : actions.escapeAttr(rawImage)}" oninput="onWlCardImageUrlInput(this)">
+          <input type="hidden" class="wc-imageDataUrl" value="${isDataUrl ? actions.escapeAttr(rawImage) : ''}">
+          <div style="display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap;">
+            <input type="file" class="wc-imageFile" accept="image/*" style="display:none;" onchange="handleWlCardImageFile(this)">
+            <button type="button" class="icon-btn wc-uploadImageBtn" onclick="triggerWlCardImageUpload(this)">📷 Upload Gambar</button>
+            <span class="field-hint" style="margin:0;">atau tempel URL gambar di atas</span>
+          </div>
+          <div class="wc-imageUploadPreview" style="display:${isDataUrl ? 'flex' : 'none'}; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid #dde3ea; border-radius:6px; background:#f8fafc;">
+            <img class="wc-imageThumb" src="${isDataUrl ? actions.escapeAttr(rawImage) : ''}" alt="Preview Campaign Image" style="width:48px; height:48px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
+            <span class="wc-imageFileName" style="flex:1; font-size:12px; color:#334155; word-break:break-word;">${isDataUrl ? 'Gambar terunggah' : ''}</span>
+            <button type="button" class="icon-btn danger" onclick="clearWlCardImageUpload(this)">Hapus</button>
+          </div>
         </div>
 
         <div class="field">
@@ -468,14 +581,23 @@ export class WhatsappController {
     if (!card) return;
     const sec = card.closest('.wl-content-section');
     if (!sec) return;
+    const pendingFile = this._pendingCardFiles.get(card);
     actions.addWlCard(parseInt(sec.dataset.sectionId, 10), {
-      image: card.querySelector('.wc-image').value,
+      image: actions.getWlCardImage(card),
       promoWording: card.querySelector('.wc-promoWording').value,
       buttonText1: card.querySelector('.wc-buttonText1').value,
       cta1: card.querySelector('.wc-cta1').value,
       buttonText2: card.querySelector('.wc-buttonText2').value,
       cta2: card.querySelector('.wc-cta2').value
     });
+    if (pendingFile) {
+      const newestCard = document.getElementById('wl-card-' + state.wlCardCount);
+      if (newestCard) {
+        this._pendingCardFiles.set(newestCard, pendingFile);
+        const nameEl = newestCard.querySelector('.wc-imageFileName');
+        if (nameEl) nameEl.textContent = pendingFile.name || 'Gambar siap diunggah ke Drive';
+      }
+    }
   }
 
   removeWlCard(id) {
@@ -604,7 +726,7 @@ export class WhatsappController {
     budgetEl.value = 'Rp ' + String(Math.round(total)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   }
 
-  generateCampaignWl() {
+  async generateCampaignWl() {
     const brandName = document.getElementById('wlBrandName').value.trim();
     const mid = document.getElementById('wlMid').value.trim();
     const invoiceNumber = document.getElementById('wlInvoiceNumber').value.trim();
@@ -700,6 +822,41 @@ export class WhatsappController {
           alert('Please fill Key Visual in ' + label + '.');
           return;
         }
+        let resolvedKeyVisual = keyVisual;
+        const pendingFile = this._pendingWlFiles.get(sec) || null;
+        const hiddenVal = sec.querySelector('.wl-keyVisualDataUrl')?.value?.trim() || '';
+        const shouldUpload = Boolean(pendingFile || /^data:image\//i.test(hiddenVal)) && (state.historyBackendUrl || state.useHistoryProxy);
+        if (shouldUpload) {
+          const periodMonth = actions.formatPeriodMonthId(campaignDates[0]);
+          if (!periodMonth) {
+            alert(`Isi tanggal Periode Campaign (${label}) dengan format dd/mm/yyyy sebelum mengunggah key visual ke Google Drive.`);
+            return;
+          }
+          if (typeof actions.showToast === 'function') {
+            actions.showToast(`Mengunggah key visual (${label}) ke Google Drive...`);
+          }
+          try {
+            resolvedKeyVisual = await actions.uploadKeyVisualToDrive({
+              brandName,
+              periodMonth,
+              file: pendingFile,
+              compactDataUrl: hiddenVal,
+              fallbackFilename: `wa_kv_${i + 1}.jpg`,
+            });
+            const urlInput = sec.querySelector('.wl-keyVisual');
+            const hidden = sec.querySelector('.wl-keyVisualDataUrl');
+            const preview = sec.querySelector('.wl-keyVisualUploadPreview');
+            const fileInput = sec.querySelector('.wl-keyVisualFile');
+            this._pendingWlFiles.delete(sec);
+            if (urlInput) urlInput.value = resolvedKeyVisual;
+            if (hidden) hidden.value = '';
+            if (fileInput) fileInput.value = '';
+            if (preview) preview.style.display = 'none';
+          } catch (err) {
+            alert(`Gagal mengunggah key visual (${label}) ke Google Drive: ` + (err.message || err));
+            return;
+          }
+        }
         const buttons = [];
         const bt1 = sec.querySelector('.wl-buttonText1').value;
         const cta1 = sec.querySelector('.wl-linkCta1').value;
@@ -710,7 +867,7 @@ export class WhatsappController {
           if (bt2 || cta2) buttons.push({ text: bt2, cta: cta2 });
         }
         contents.push({
-          key_visual: keyVisual,
+          key_visual: resolvedKeyVisual,
           wording: wording,
           wording_length: wording.length,
           campaign_dates: campaignDates,
@@ -727,11 +884,47 @@ export class WhatsappController {
           return;
         }
         const cards = [];
-        for (const card of cardEls) {
-          const image = card.querySelector('.wc-image').value;
+        for (let cardIdx = 0; cardIdx < cardEls.length; cardIdx++) {
+          const card = cardEls[cardIdx];
+          const image = actions.getWlCardImage(card);
           if (!image.trim()) {
             alert('Please fill Campaign Image for each Card in ' + label + '.');
             return;
+          }
+          let resolvedImage = image;
+          const pendingCardFile = this._pendingCardFiles.get(card) || null;
+          const cardHiddenVal = card.querySelector('.wc-imageDataUrl')?.value?.trim() || '';
+          const shouldUploadCard = Boolean(pendingCardFile || /^data:image\//i.test(cardHiddenVal)) && (state.historyBackendUrl || state.useHistoryProxy);
+          if (shouldUploadCard) {
+            const periodMonth = actions.formatPeriodMonthId(campaignDates[0]);
+            if (!periodMonth) {
+              alert(`Isi tanggal Periode Campaign (${label}) dengan format dd/mm/yyyy sebelum mengunggah gambar card ke Google Drive.`);
+              return;
+            }
+            if (typeof actions.showToast === 'function') {
+              actions.showToast(`Mengunggah gambar Card ${cardIdx + 1} (${label}) ke Google Drive...`);
+            }
+            try {
+              resolvedImage = await actions.uploadKeyVisualToDrive({
+                brandName,
+                periodMonth,
+                file: pendingCardFile,
+                compactDataUrl: cardHiddenVal,
+                fallbackFilename: `wa_card_${i + 1}_${cardIdx + 1}.jpg`,
+              });
+              const urlInput = card.querySelector('.wc-image');
+              const hidden = card.querySelector('.wc-imageDataUrl');
+              const preview = card.querySelector('.wc-imageUploadPreview');
+              const fileInput = card.querySelector('.wc-imageFile');
+              this._pendingCardFiles.delete(card);
+              if (urlInput) urlInput.value = resolvedImage;
+              if (hidden) hidden.value = '';
+              if (fileInput) fileInput.value = '';
+              if (preview) preview.style.display = 'none';
+            } catch (err) {
+              alert(`Gagal mengunggah gambar Card ${cardIdx + 1} (${label}) ke Google Drive: ` + (err.message || err));
+              return;
+            }
           }
           const buttons = [];
           const bt1 = card.querySelector('.wc-buttonText1').value;
@@ -743,7 +936,7 @@ export class WhatsappController {
             if (bt2 || cta2) buttons.push({ text: bt2, cta: cta2 });
           }
           cards.push({
-            image: image,
+            image: resolvedImage,
             promo_wording: card.querySelector('.wc-promoWording').value,
             buttons: buttons
           });

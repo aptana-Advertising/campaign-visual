@@ -121,3 +121,43 @@ class HistoryProxyService:
         if not isinstance(brand, dict) or not str(brand.get("name") or "").strip() or not str(brand.get("mid") or "").strip():
             raise AppsScriptError("Nama Brand dan MID wajib diisi.", status_code=400)
         return self._request_json(self.script_url, payload={"action": "addBrand", "brand": brand})
+
+    def upload_key_visual(self, payload, user=None):
+        if not isinstance(payload, dict):
+            raise AppsScriptError("Payload upload key visual tidak valid.", status_code=400)
+
+        brand_name = str(payload.get("brandName") or payload.get("brand_name") or "").strip()
+        period_month = str(payload.get("periodMonth") or payload.get("period_month") or "").strip()
+        filename = str(payload.get("filename") or "key_visual.jpg").strip() or "key_visual.jpg"
+        mime_type = str(payload.get("mimeType") or payload.get("mime_type") or "").strip().lower()
+        raw_data = str(payload.get("dataUrl") or payload.get("fileBase64") or "").strip()
+
+        if not brand_name:
+            raise AppsScriptError("Nama Brand wajib diisi sebelum mengunggah key visual.", status_code=400)
+        if not period_month:
+            raise AppsScriptError("Periode campaign wajib diisi sebelum mengunggah key visual.", status_code=400)
+        if not raw_data:
+            raise AppsScriptError("File gambar kosong.", status_code=400)
+
+        if raw_data.startswith("data:") and ";base64," in raw_data:
+            header, file_base64 = raw_data.split(";base64,", 1)
+            if not mime_type:
+                mime_type = header[5:].split(";", 1)[0].strip().lower()
+        else:
+            file_base64 = raw_data
+
+        if not mime_type.startswith("image/"):
+            raise AppsScriptError("File yang diunggah harus berupa gambar.", status_code=400)
+        if not file_base64.strip():
+            raise AppsScriptError("Isi file gambar tidak valid.", status_code=400)
+
+        outgoing = {
+            "action": "uploadKeyVisual",
+            "brandName": brand_name,
+            "periodMonth": period_month,
+            "filename": filename,
+            "mimeType": mime_type,
+            "fileBase64": file_base64.strip(),
+            "uploadedBy": (user or {}).get("username", ""),
+        }
+        return self._request_json(self.script_url, payload=outgoing)

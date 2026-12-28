@@ -2,6 +2,10 @@ import { campaignApi } from '../api.js';
 import { actions, state } from '../runtime.js';
 
 export class SmsController {
+  constructor() {
+    this._pendingSmsFiles = new WeakMap();
+  }
+
   getSmsBroadcastTime() {
     const st = document.getElementById('smsBroadcastStart').value;
     const en = document.getElementById('smsBroadcastEnd').value;
@@ -155,6 +159,7 @@ export class SmsController {
       const hidden = section.querySelector('.cc-keyVisualDataUrl');
       const preview = section.querySelector('.cc-keyVisualUploadPreview');
       const fileInput = section.querySelector('.cc-keyVisualFile');
+      this._pendingSmsFiles.delete(section);
       if (hidden) hidden.value = '';
       if (fileInput) fileInput.value = '';
       if (preview) preview.style.display = 'none';
@@ -169,6 +174,7 @@ export class SmsController {
     const thumb = section.querySelector('.cc-keyVisualThumb');
     const nameEl = section.querySelector('.cc-keyVisualFileName');
     const fileInput = section.querySelector('.cc-keyVisualFile');
+    this._pendingSmsFiles.delete(section);
     if (hidden) hidden.value = '';
     if (fileInput) fileInput.value = '';
     if (thumb) thumb.src = '';
@@ -193,10 +199,11 @@ export class SmsController {
       const preview = section.querySelector('.cc-keyVisualUploadPreview');
       const thumb = section.querySelector('.cc-keyVisualThumb');
       const nameEl = section.querySelector('.cc-keyVisualFileName');
+      this._pendingSmsFiles.set(section, file);
       if (urlInput) urlInput.value = '';
       if (hidden) hidden.value = dataUrl;
       if (thumb) thumb.src = dataUrl;
-      if (nameEl) nameEl.textContent = file.name || 'Gambar terunggah';
+      if (nameEl) nameEl.textContent = file.name || 'Gambar siap diunggah ke Drive';
       if (preview) preview.style.display = 'flex';
     } catch (err) {
       alert(err.message || 'Gagal memproses gambar.');
@@ -234,6 +241,7 @@ export class SmsController {
 
   duplicateContentSection(id) {
     const section = document.getElementById('content-section-' + id);
+    const pendingFile = this._pendingSmsFiles.get(section);
     const data = {
       urlKeyVisual: actions.getSmsSectionKeyVisual(section),
       wordingSms: section.querySelector('.cc-wordingSms').value,
@@ -242,6 +250,14 @@ export class SmsController {
       outlet: section.querySelector('.cc-outlet').value
     };
     actions.addContentSection(data);
+    if (pendingFile) {
+      const newest = document.getElementById('content-section-' + state.contentSectionCount);
+      if (newest) {
+        this._pendingSmsFiles.set(newest, pendingFile);
+        const nameEl = newest.querySelector('.cc-keyVisualFileName');
+        if (nameEl) nameEl.textContent = pendingFile.name || 'Gambar siap diunggah ke Drive';
+      }
+    }
   }
 
   removeContentSection(id) {
@@ -262,7 +278,7 @@ export class SmsController {
     if (oauthBtn) oauthBtn.classList.toggle('active', state.smsServiceType === 'SMS OAuth');
   }
 
-  generateCampaign() {
+  async generateCampaign() {
     const isSales = state.userRole === 'sales';
     const brandName = document.getElementById('brandName').value.trim();
     const mid = document.getElementById('mid').value.trim();
@@ -313,6 +329,48 @@ export class SmsController {
       }
       if (isSales && wordingSms.length > 130) {
         alert('Wording SMS maksimal 130 karakter untuk mode Sales.');
+        return;
+      }
+    }
+
+    const periodMonth = actions.formatPeriodMonthId(document.getElementById('startDate').value);
+    const pendingSections = Array.from(sectionEls).filter(section => {
+      const hiddenVal = section.querySelector('.cc-keyVisualDataUrl')?.value?.trim() || '';
+      return Boolean(this._pendingSmsFiles.get(section) || /^data:image\//i.test(hiddenVal));
+    });
+
+    if (pendingSections.length > 0 && (state.historyBackendUrl || state.useHistoryProxy)) {
+      if (!periodMonth) {
+        alert('Isi tanggal mulai Periode campaign dengan format dd/mm/yyyy sebelum mengunggah key visual ke Google Drive.');
+        return;
+      }
+      if (typeof actions.showToast === 'function') {
+        actions.showToast(`Mengunggah ${pendingSections.length} key visual ke Google Drive...`);
+      }
+      try {
+        for (let i = 0; i < pendingSections.length; i++) {
+          const section = pendingSections[i];
+          const file = this._pendingSmsFiles.get(section) || null;
+          const compactDataUrl = section.querySelector('.cc-keyVisualDataUrl')?.value?.trim() || '';
+          const driveUrl = await actions.uploadKeyVisualToDrive({
+            brandName,
+            periodMonth,
+            file,
+            compactDataUrl,
+            fallbackFilename: `sms_kv_${i + 1}.jpg`,
+          });
+          const urlInput = section.querySelector('.cc-urlKeyVisual');
+          const hidden = section.querySelector('.cc-keyVisualDataUrl');
+          const preview = section.querySelector('.cc-keyVisualUploadPreview');
+          const fileInput = section.querySelector('.cc-keyVisualFile');
+          this._pendingSmsFiles.delete(section);
+          if (urlInput) urlInput.value = driveUrl;
+          if (hidden) hidden.value = '';
+          if (fileInput) fileInput.value = '';
+          if (preview) preview.style.display = 'none';
+        }
+      } catch (err) {
+        alert('Gagal mengunggah key visual ke Google Drive: ' + (err.message || err));
         return;
       }
     }

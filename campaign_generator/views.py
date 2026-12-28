@@ -214,6 +214,15 @@ class ImageProxyView(MethodView):
         return Response(content, mimetype=content_type, headers={"Cache-Control": "public, max-age=300"})
 
 
+class KeyVisualUploadView(MethodView):
+    def post(self):
+        user, err = _require_api_user()
+        if err:
+            return err
+        proxy = HistoryProxyService(current_app.config.get("HISTORY_APPS_SCRIPT_URL", ""))
+        return jsonify(proxy.upload_key_visual(json_object(), user))
+
+
 def register_views(app):
     app.add_url_rule("/login", view_func=LoginView.as_view("login"))
     app.add_url_rule("/logout", view_func=LogoutView.as_view("logout"))
@@ -228,4 +237,5 @@ def register_views(app):
     api.add_url_rule("/history/get", view_func=HistoryGetView.as_view("history_get"))
     api.add_url_rule("/history/delete", view_func=HistoryDeleteView.as_view("history_delete"))
     api.add_url_rule("/image-proxy", view_func=ImageProxyView.as_view("image_proxy"))
+    api.add_url_rule("/key-visual/upload", view_func=KeyVisualUploadView.as_view("key_visual_upload"))
     app.register_blueprint(api)

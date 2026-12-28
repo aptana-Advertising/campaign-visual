@@ -209,3 +209,53 @@ def test_auth_service_and_sales_history_isolation(monkeypatch):
     assert client.post("/login", json={"username": "admin", "password": "secret1"}).status_code == 200
     admin_hist = client.get("/api/history").get_json()
     assert len(admin_hist["list"]) == 3
+
+
+def test_key_visual_upload_validates_and_forwards_to_apps_script(monkeypatch):
+    from campaign_generator import create_app
+    from campaign_generator.services.history_proxy import HistoryProxyService
+
+    captured = []
+
+    def fake_request(self, url, payload=None):
+        captured.append((url, payload))
+        return {
+            "success": True,
+            "fileId": "file123",
+            "url": "https://drive.google.com/file/d/file123/view",
+            "directUrl": "https://drive.google.com/thumbnail?id=file123&sz=w1600",
+        }
+
+    monkeypatch.setattr(HistoryProxyService, "_request_json", fake_request)
+
+    app = create_app({
+        "TESTING": True,
+        "AUTH_DISABLED": True,
+        "HISTORY_APPS_SCRIPT_URL": "https://script.google.com/macros/s/fake/exec",
+    })
+    client = app.test_client()
+
+    # Missing fields
+    assert client.post("/api/key-visual/upload", json={"brandName": "", "periodMonth": "Januari 2026", "dataUrl": "data:image/png;base64,AAAA"}).status_code == 400
+    assert client.post("/api/key-visual/upload", json={"brandName": "Kopi", "periodMonth": "", "dataUrl": "data:image/png;base64,AAAA"}).status_code == 400
+    assert client.post("/api/key-visual/upload", json={"brandName": "Kopi", "periodMonth": "Januari 2026", "dataUrl": "data:text/plain;base64,AAAA"}).status_code == 400
+
+    # Valid upload
+    resp = client.post("/api/key-visual/upload", json={
+        "brandName": "Kopi Kenangan",
+        "periodMonth": "Desember 2026",
+        "filename": "promo.png",
+        "dataUrl": "data:image/png;base64,iVBORw0KGgo=",
+    })
+    assert resp.status_code == 200
+    assert resp.get_json()["fileId"] == "file123"
+    assert len(captured) == 1
+    assert captured[0][1] == {
+        "action": "uploadKeyVisual",
+        "brandName": "Kopi Kenangan",
+        "periodMonth": "Desember 2026",
+        "filename": "promo.png",
+        "mimeType": "image/png",
+        "fileBase64": "iVBORw0KGgo=",
+        "uploadedBy": "dev",
+    }

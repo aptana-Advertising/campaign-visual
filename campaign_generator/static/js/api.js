@@ -30,6 +30,13 @@ export class CampaignApi {
     return response.json();
   }
 
+  async uploadKeyVisual({ brandName, periodMonth, filename, mimeType, dataUrl }) {
+    const response = await this.post('/api/key-visual/upload', {
+      brandName, periodMonth, filename, mimeType, dataUrl,
+    });
+    return response.json();
+  }
+
   async downloadCampaign(campaign) {
     if (!campaign) {
       alert('Generate campaign first');

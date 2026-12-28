@@ -14,7 +14,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe run.py
 ```
 
-Buka <http://127.0.0.1:5000>. Tidak perlu mengaktifkan virtual environment atau
+Buka [http://127.0.0.1:5000](http://127.0.0.1:5000). Tidak perlu mengaktifkan virtual environment atau
 mengubah execution policy PowerShell. Hentikan server dengan Ctrl+C.
 
 Untuk pengembangan dengan reload otomatis:
@@ -98,13 +98,13 @@ pengguna melalui aplikasi email setelah PDF tersedia di History/Drive.
 
 ## Endpoint
 
-| Method | URL | Input JSON | Hasil |
-| --- | --- | --- | --- |
-| GET | / | — | Halaman campaign |
-| POST | /api/brands/parse | csv | Daftar brand |
-| POST | /api/email-cc/parse | csv | Pemetaan CC per tipe |
-| POST | /api/campaigns/export | Objek campaign | Unduhan JSON |
-| POST | /api/email/draft | campaign, pdf_link, cc_map | Subject, body, CC, mailto |
+| Method | URL                   | Input JSON                 | Hasil                     |
+| ------ | --------------------- | -------------------------- | ------------------------- |
+| GET    | /                     | —                         | Halaman campaign          |
+| POST   | /api/brands/parse     | csv                        | Daftar brand              |
+| POST   | /api/email-cc/parse   | csv                        | Pemetaan CC per tipe      |
+| POST   | /api/campaigns/export | Objek campaign             | Unduhan JSON              |
+| POST   | /api/email/draft      | campaign, pdf_link, cc_map | Subject, body, CC, mailto |
 
 Request dibatasi 8 MB. Input tidak valid menghasilkan respons JSON dengan
 field error dan status HTTP yang sesuai.

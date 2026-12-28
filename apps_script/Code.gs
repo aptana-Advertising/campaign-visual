@@ -13,6 +13,9 @@ const CONFIG = {
   DRIVE_FOLDER_NAME: 'Campaign Generator PDFs',
   // Opsional: isi ID folder Drive tertentu jika tidak ingin auto-create di root Drive.
   DRIVE_FOLDER_ID: '',
+  KEY_VISUAL_ROOT_NAME: 'campaign_visual',
+  // Opsional: isi ID folder campaign_visual jika sudah ada di Shared Drive / subfolder tertentu.
+  KEY_VISUAL_ROOT_ID: '',
 };
 
 const HEADERS = [
@@ -57,6 +60,10 @@ function doPost(e) {
 
     if (payload.action === 'addBrand') {
       return jsonResponse(addBrand_(payload.brand));
+    }
+
+    if (payload.action === 'uploadKeyVisual') {
+      return jsonResponse(uploadKeyVisual_(payload));
     }
 
     if (payload.deleteId) {
@@ -105,6 +112,11 @@ function addBrand_(brand) {
     brand.logoUrl || '',
     brand.masking || brand.display || brand.name || '',
   ]]);
+  try {
+    getOrCreateSubfolder_(getKeyVisualRootFolder_(), brand.name);
+  } catch (err) {
+    // Jangan gagalkan penambahan brand jika pembuatan folder Drive terkendala izin.
+  }
   return { success: true, no: no, row: targetRow };
 }
 
@@ -130,6 +142,80 @@ function getDriveFolder_() {
   const folders = DriveApp.getFoldersByName(CONFIG.DRIVE_FOLDER_NAME);
   if (folders.hasNext()) return folders.next();
   return DriveApp.createFolder(CONFIG.DRIVE_FOLDER_NAME);
+}
+
+function sanitizeFolderName_(name) {
+  return String(name || '')
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getOrCreateSubfolder_(parent, rawName) {
+  const target = sanitizeFolderName_(rawName);
+  if (!target) throw new Error('Nama folder kosong.');
+  const targetLower = target.toLowerCase();
+  const iter = parent.getFolders();
+  while (iter.hasNext()) {
+    const folder = iter.next();
+    if (String(folder.getName() || '').trim().toLowerCase() === targetLower) {
+      return folder;
+    }
+  }
+  return parent.createFolder(target);
+}
+
+function getKeyVisualRootFolder_() {
+  if (CONFIG.KEY_VISUAL_ROOT_ID) {
+    return DriveApp.getFolderById(CONFIG.KEY_VISUAL_ROOT_ID);
+  }
+  return getOrCreateSubfolder_(DriveApp.getRootFolder(), CONFIG.KEY_VISUAL_ROOT_NAME);
+}
+
+function uploadKeyVisual_(payload) {
+  const brandName = sanitizeFolderName_(payload.brandName);
+  const periodMonth = sanitizeFolderName_(payload.periodMonth);
+  const filename = sanitizeFolderName_(payload.filename) || 'key_visual.jpg';
+  const mimeType = String(payload.mimeType || 'image/jpeg').trim().toLowerCase();
+  const rawBase64 = String(payload.fileBase64 || payload.dataUrl || '').trim();
+
+  if (!brandName) {
+    return { success: false, error: 'Nama Brand wajib diisi.' };
+  }
+  if (!periodMonth) {
+    return { success: false, error: 'Bulan periode campaign wajib diisi.' };
+  }
+  if (!rawBase64) {
+    return { success: false, error: 'Data gambar kosong.' };
+  }
+  if (!mimeType.startsWith('image/')) {
+    return { success: false, error: 'File yang diunggah harus berupa gambar.' };
+  }
+
+  const cleanBase64 = rawBase64.replace(/^data:image\/[^;]+;base64,/i, '').trim();
+  const rootFolder = getKeyVisualRootFolder_();
+  const brandFolder = getOrCreateSubfolder_(rootFolder, brandName);
+  const monthFolder = getOrCreateSubfolder_(brandFolder, periodMonth);
+
+  const bytes = Utilities.base64Decode(cleanBase64);
+  const blob = Utilities.newBlob(bytes, mimeType, filename);
+  const file = monthFolder.createFile(blob);
+
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (err) {
+    // Abaikan jika kebijakan domain membatasi sharing publik.
+  }
+
+  const fileId = file.getId();
+  return {
+    success: true,
+    fileId: fileId,
+    url: 'https://drive.google.com/file/d/' + fileId + '/view',
+    directUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600',
+    folderPath: CONFIG.KEY_VISUAL_ROOT_NAME + '/' + brandName + '/' + periodMonth,
+  };
 }
 
 function savePdfToDrive_(pdfBase64, pdfFilename, campaignData) {

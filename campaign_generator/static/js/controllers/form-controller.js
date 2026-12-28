@@ -1,3 +1,4 @@
+import { campaignApi } from '../api.js';
 import { actions, state } from '../runtime.js';
 
 const RANGE_DATE_CONFIGS = {
@@ -474,6 +475,98 @@ export class FormController {
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  readImageFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+      reader.onload = () => {
+        const rawDataUrl = String(reader.result || '');
+        if (!rawDataUrl.startsWith('data:image/')) {
+          reject(new Error('File yang dipilih bukan gambar yang valid.'));
+          return;
+        }
+        resolve(rawDataUrl);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  formatPeriodMonthId(dateStr) {
+    const raw = String(dateStr || '').trim();
+    if (!raw) return '';
+    const months = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+    let m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (m) {
+      const monthIdx = Number(m[2]) - 1;
+      const year = m[3];
+      if (monthIdx >= 0 && monthIdx < 12) return `${months[monthIdx]} ${year}`;
+    }
+    m = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) {
+      const monthIdx = Number(m[2]) - 1;
+      const year = m[1];
+      if (monthIdx >= 0 && monthIdx < 12) return `${months[monthIdx]} ${year}`;
+    }
+    return '';
+  }
+
+  cacheLocalKeyVisual(driveUrl, compactDataUrl) {
+    if (!driveUrl || !compactDataUrl) return;
+    if (!state.localKeyVisualCache) state.localKeyVisualCache = new Map();
+    const trimmed = String(driveUrl).trim();
+    state.localKeyVisualCache.set(trimmed, compactDataUrl);
+    if (typeof actions.toDirectImageUrl === 'function') {
+      state.localKeyVisualCache.set(actions.toDirectImageUrl(trimmed), compactDataUrl);
+    }
+  }
+
+  getLocalKeyVisual(url) {
+    if (!url || !state.localKeyVisualCache) return null;
+    const trimmed = String(url).trim();
+    if (state.localKeyVisualCache.has(trimmed)) {
+      return state.localKeyVisualCache.get(trimmed);
+    }
+    if (typeof actions.toDirectImageUrl === 'function') {
+      const direct = actions.toDirectImageUrl(trimmed);
+      if (state.localKeyVisualCache.has(direct)) {
+        return state.localKeyVisualCache.get(direct);
+      }
+    }
+    return null;
+  }
+
+  async uploadKeyVisualToDrive({ brandName, periodMonth, file, compactDataUrl, fallbackFilename }) {
+    const cleanBrand = String(brandName || '').trim();
+    const cleanPeriod = String(periodMonth || '').trim();
+    if (!cleanBrand) throw new Error('Nama Brand wajib diisi untuk menentukan folder Google Drive.');
+    if (!cleanPeriod) throw new Error('Periode campaign wajib diisi dengan format tanggal valid untuk menentukan subfolder bulan di Google Drive.');
+
+    const dataUrl = file ? await actions.readImageFileAsDataUrl(file) : String(compactDataUrl || '').trim();
+    if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+      throw new Error('Data gambar tidak valid untuk diunggah ke Google Drive.');
+    }
+
+    const mimeType = (file && file.type) || (dataUrl.match(/^data:([^;]+);/i)?.[1] || 'image/jpeg');
+    const filename = (file && file.name) || fallbackFilename || 'key_visual.jpg';
+    const res = await campaignApi.uploadKeyVisual({
+      brandName: cleanBrand,
+      periodMonth: cleanPeriod,
+      filename,
+      mimeType,
+      dataUrl,
+    });
+    if (!res || !res.success || !(res.url || res.directUrl)) {
+      throw new Error((res && res.error) || 'Gagal mengunggah gambar ke Google Drive.');
+    }
+    const driveUrl = String(res.url || res.directUrl).trim();
+    if (compactDataUrl) actions.cacheLocalKeyVisual(driveUrl, compactDataUrl);
+    if (res.directUrl && compactDataUrl) actions.cacheLocalKeyVisual(res.directUrl, compactDataUrl);
+    return driveUrl;
   }
 
   getWitaNow(now = new Date()) {

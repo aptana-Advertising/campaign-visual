@@ -192,6 +192,8 @@ export class PdfController {
     const raw = String(url || "").trim();
     if (!raw) return null;
     if (raw.startsWith("data:image/")) return await actions.normalizeImageDataUrl(raw);
+    const localCached = actions.getLocalKeyVisual?.(raw);
+    if (localCached) return await actions.normalizeImageDataUrl(localCached);
 
     if (!this._inFlightImageFetches) this._inFlightImageFetches = new Map();
     if (this._inFlightImageFetches.has(raw)) {
