@@ -1230,7 +1230,7 @@ export class PdfController {
         if (campaignType === "Kuponku Performax") kvRow("Scheme", campaignData.scheme || "Redeem");
         if (campaignData.price !== undefined) kvRow("Price", campaignData.price);
         kvRow("Campaign Period", campaignPeriod);
-        if (campaignData.broadcast_time) kvRow("Broadcast Time", campaignData.broadcast_time);
+        if (campaignData.broadcast_time) kvRow("Broadcast Time", actions.stripTimezoneLabel(campaignData.broadcast_time));
         if (campaignData.location) kvRow("Location", campaignData.location);
         if (campaignData.max_redeem) kvRow("Max Redeem", campaignData.max_redeem);
         if (campaignData.whitelist) kvRow("Whitelist", campaignData.whitelist);
@@ -1273,7 +1273,7 @@ export class PdfController {
         renderSection(() => {
           sectionTitle(labels[key] || key);
           if (key === "sms") {
-            if (data.broadcast_time) kvRow("Broadcast Time", data.broadcast_time);
+            if (data.broadcast_time) kvRow("Broadcast Time", actions.stripTimezoneLabel(data.broadcast_time));
             if (data.whitelist_numbers) kvRow("Whitelist Numbers", data.whitelist_numbers);
             paragraph("Wording SMS (" + (data.wording ? data.wording.length : 0) + " char):", data.wording);
             kvRow("Outlet", data.outlet);
@@ -1333,7 +1333,7 @@ export class PdfController {
             kvRow("ARPU", c.arpu);
             kvRow("Impressions", c.impression);
             kvRow("Delivery Date", c.delivery_date);
-            kvRow("Delivery Time", c.delivery_time);
+            kvRow("Delivery Time", actions.stripTimezoneLabel(c.delivery_time));
             kvRow("Gender", c.gender);
             kvRow("Age", c.age);
             if (c.sub_type === "Targeted") {
@@ -1450,7 +1450,7 @@ export class PdfController {
             kvRow("Campaign Period", Array.isArray(ct.campaign_dates) ? ct.campaign_dates.join(", ") : "");
             kvRow("Location", ct.location);
             if (campaignData.wl_type === "LBA" && ct.long_lat) kvRow("Long-Lat", ct.long_lat);
-            kvRow("Blast Time", ct.blast_time);
+            kvRow("Blast Time", actions.stripTimezoneLabel(ct.blast_time));
             kvRow("Impressions", ct.impression);
             y += 4;
 
@@ -1476,7 +1476,7 @@ export class PdfController {
             kvRow("Campaign Period", Array.isArray(ct.campaign_dates) ? ct.campaign_dates.join(", ") : "");
             kvRow("Location", ct.location);
             if (campaignData.wl_type === "LBA" && ct.long_lat) kvRow("Long-Lat", ct.long_lat);
-            kvRow("Blast Time", ct.blast_time);
+            kvRow("Blast Time", actions.stripTimezoneLabel(ct.blast_time));
             kvRow("Impressions", ct.impression);
             (ct.buttons || []).forEach((b, i) => {
               kvRow("Button " + (i + 1) + " Text", b.text);

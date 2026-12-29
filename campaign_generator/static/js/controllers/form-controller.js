@@ -341,6 +341,13 @@ export class FormController {
     }).join('<br>');
   }
 
+  stripTimezoneLabel(value) {
+    return String(value || '')
+      .replace(/\s*\b(?:WITA|WIB|WIT)\b/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
   formatPeriod(startVal, endVal) {
     // startVal/endVal already come formatted as dd/mm/yyyy from the masked text inputs
     const s = (startVal || '').trim();

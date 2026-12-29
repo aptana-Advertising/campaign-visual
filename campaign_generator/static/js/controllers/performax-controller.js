@@ -139,8 +139,8 @@ export class PerformaxController {
     const st = document.getElementById('performaxSmsBroadcastStart')?.value || '';
     const en = document.getElementById('performaxSmsBroadcastEnd')?.value || '';
     if (!st && !en) return '';
-    if (st && en) return `${st} - ${en} WITA`;
-    return `${st || en} WITA`;
+    if (st && en) return `${st} - ${en}`;
+    return st || en;
   }
 
   setPerformaxSmsBroadcastTime(val) {
@@ -393,7 +393,7 @@ export class PerformaxController {
       const data = key === 'sms' ? campaign.sms : key === 'meta-ads' ? campaign.meta_ads : key === 'tiktok-ads' ? campaign.tiktok_ads : key === 'google-ads' ? campaign.google_ads : campaign.openai_ads;
       let rows;
       if (key === 'sms') {
-        rows = `<tr><td>Jam Tayang</td><td>${actions.escapeHtml(data.broadcast_time) || '-'}</td></tr><tr><td>Whitelist Numbers</td><td style="white-space:pre-line;">${actions.escapeHtml(data.whitelist_numbers) || '-'}</td></tr><tr><td>Wording SMS</td><td>${actions.escapeHtml(data.wording) || '-'}${data.wording ? ` <span style="color:#6b7280;">(${data.wording.length} char)</span>` : ''}${data.wording && data.wording.length > 160 ? ' <span style="color:#dc2626; font-weight:600;">⚠️ OVER 160 CHARS</span>' : ''}</td></tr><tr><td>Outlet</td><td style="white-space:pre-line;">${actions.escapeHtml(data.outlet) || '-'}</td></tr>`;
+        rows = `<tr><td>Jam Tayang</td><td>${actions.escapeHtml(actions.stripTimezoneLabel(data.broadcast_time)) || '-'}</td></tr><tr><td>Whitelist Numbers</td><td style="white-space:pre-line;">${actions.escapeHtml(data.whitelist_numbers) || '-'}</td></tr><tr><td>Wording SMS</td><td>${actions.escapeHtml(data.wording) || '-'}${data.wording ? ` <span style="color:#6b7280;">(${data.wording.length} char)</span>` : ''}${data.wording && data.wording.length > 160 ? ' <span style="color:#dc2626; font-weight:600;">⚠️ OVER 160 CHARS</span>' : ''}</td></tr><tr><td>Outlet</td><td style="white-space:pre-line;">${actions.escapeHtml(data.outlet) || '-'}</td></tr>`;
       } else if (key === 'google-ads') {
         rows = `<tr><td>Headlines</td><td>${data.headlines.map((value, index) => `${index + 1}. ${actions.escapeHtml(value)}`).join('<br>')}</td></tr><tr><td>Long Headlines</td><td>${data.long_headlines.map((value, index) => `${index + 1}. ${actions.escapeHtml(value)}`).join('<br>')}</td></tr><tr><td>Descriptions</td><td>${data.descriptions.map((value, index) => `${index + 1}. ${actions.escapeHtml(value)}`).join('<br>')}</td></tr>`;
       } else if (key === 'meta-ads') {

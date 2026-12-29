@@ -10,8 +10,8 @@ export class SmsController {
     const st = document.getElementById('smsBroadcastStart').value;
     const en = document.getElementById('smsBroadcastEnd').value;
     if (!st && !en) return '';
-    if (st && en) return st + ' - ' + en + ' WITA';
-    return (st || en) + ' WITA';
+    if (st && en) return st + ' - ' + en;
+    return st || en;
   }
 
   setSmsBroadcastTime(val) {
@@ -700,7 +700,7 @@ export class SmsController {
           <tr><td>Payment Method</td><td>${actions.escapeHtml(campaign.payment_method) || '-'}</td></tr>
           <tr><td>Price</td><td>${actions.escapeHtml(campaign.price) || '-'}</td></tr>
           <tr><td>Campaign Period</td><td>${actions.escapeHtml(campaign.campaign_period)}</td></tr>
-          <tr><td>Jam Tayang</td><td>${actions.escapeHtml(campaign.broadcast_time) || '-'}</td></tr>
+          <tr><td>Jam Tayang</td><td>${actions.escapeHtml(actions.stripTimezoneLabel(campaign.broadcast_time)) || '-'}</td></tr>
         </table>
         ${campaign.whitelist ? `<div style="margin-top:10px; font-size:13px;"><strong style="color:#6b7280;">Whitelist:</strong><div style="margin-top:4px; white-space:pre-wrap;">${actions.escapeHtml(campaign.whitelist)}</div></div>` : ''}
       </div>

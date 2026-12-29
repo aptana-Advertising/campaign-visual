@@ -335,7 +335,7 @@ export class SmsLbaController {
         arpu: section.querySelector('.lc-arpu').value,
         impression: section.querySelector('.lc-impression').value,
         delivery_date: section.querySelector('.lc-deliveryDate').value,
-        delivery_time: section.querySelector('.lc-deliveryTime').value,
+        delivery_time: actions.stripTimezoneLabel(section.querySelector('.lc-deliveryTime').value),
         gender: section.querySelector('.lc-gender').value,
         age: section.querySelector('.lc-age').value,
         handphone_os_type: subType === 'Targeted' ? section.querySelector('.lc-handphoneOsType').value : '',
@@ -393,7 +393,7 @@ export class SmsLbaController {
             <tr><td>ARPU</td><td>${actions.escapeHtml(c.arpu) || '-'}</td></tr>
             <tr><td>Impression</td><td>${actions.escapeHtml(c.impression) || '-'}</td></tr>
             <tr><td>Delivery Date</td><td>${actions.escapeHtml(c.delivery_date) || '-'}</td></tr>
-            <tr><td>Delivery Time</td><td>${actions.escapeHtml(c.delivery_time) || '-'}</td></tr>
+            <tr><td>Delivery Time</td><td>${actions.escapeHtml(actions.stripTimezoneLabel(c.delivery_time)) || '-'}</td></tr>
             <tr><td>Gender</td><td>${actions.escapeHtml(c.gender) || '-'}</td></tr>
             <tr><td>Age</td><td>${actions.escapeHtml(c.age) || '-'}</td></tr>
             ${c.sub_type === 'Targeted' ? `

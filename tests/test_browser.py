@@ -477,7 +477,7 @@ def test_performax_sales_specific_rules_do_not_affect_admin(page):
     assert not page.dialogs, page.dialogs
     assert page.locator("#salesBriefResult").is_visible()
     submitted = page.evaluate("() => window.performaxCampaignData")
-    assert submitted["sms"]["broadcast_time"] == "06:00 - 20:00 WITA"
+    assert submitted["sms"]["broadcast_time"] == "06:00 - 20:00"
     assert submitted["google_ads"]["headlines"] == []
     assert submitted["meta_ads"]["mockup_instagram_name"] == ""
     assert submitted["tiktok_ads"]["key_visual"] == ""
@@ -988,7 +988,7 @@ def test_button_label_and_whatsapp_auto_budget(page):
 
 
 def test_qc_regressions_all_platforms(page):
-    # 1. Kuponku SMS: duplicate copies Floating WA fields, timezone is WITA, preset clear resets hidden input.
+    # 1. Kuponku SMS: duplicate copies Floating WA fields, broadcast time omits timezone, preset clear resets hidden input.
     page.locator("#roleBtn-admin").click()
     page.locator("#btn-kuponku-sms").click()
     page.locator('#kuponku-sms-form select.preset-select').first.select_option("Credit Limit")
@@ -996,7 +996,7 @@ def test_qc_regressions_all_platforms(page):
     page.locator('#kuponku-sms-form select.preset-select').first.select_option("")
     assert page.locator("#paymentMethod").input_value() == ""
 
-    assert page.evaluate("() => getSmsBroadcastTime()") == "06:00 - 20:00 WITA"
+    assert page.evaluate("() => getSmsBroadcastTime()") == "06:00 - 20:00"
     page.locator("#content-section-1 .cc-floatingWaEnabled").check()
     set_fields(page, {
         "#content-section-1 .cc-floatingWaNumber": "6281234567890",

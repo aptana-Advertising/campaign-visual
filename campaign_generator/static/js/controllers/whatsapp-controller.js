@@ -360,7 +360,7 @@ export class WhatsappController {
           </div>
           <div class="field">
             <label>Blast Time</label>
-            <input type="text" class="wl-blastTime" placeholder="e.g. 10:00 WIB" value="${actions.escapeAttr(data.blastTime)}">
+            <input type="text" class="wl-blastTime" placeholder="e.g. 10:00" value="${actions.escapeAttr(data.blastTime)}">
           </div>
         </div>
 
@@ -823,7 +823,7 @@ export class WhatsappController {
       }
       const location = sec.querySelector('.wl-location').value;
       const longLat = wlType === 'LBA' ? sec.querySelector('.wl-longLat').value : '';
-      const blastTime = sec.querySelector('.wl-blastTime').value;
+      const blastTime = actions.stripTimezoneLabel(sec.querySelector('.wl-blastTime').value);
       const impression = sec.querySelector('.wl-impression').value;
 
       const dateInputs = Array.from(sec.querySelectorAll('.wl-date-input'));
@@ -1073,7 +1073,7 @@ export class WhatsappController {
         <tr><td>Periode Campaign</td><td>${actions.escapeHtml(Array.isArray(ct.campaign_dates) ? ct.campaign_dates.join(', ') : '') || '-'}</td></tr>
         <tr><td>Lokasi</td><td style="white-space:pre-line;">${actions.escapeHtml(ct.location) || '-'}</td></tr>
         ${campaign.wl_type === 'LBA' && ct.long_lat ? `<tr><td>Long-Lat</td><td>${actions.escapeHtml(ct.long_lat)}</td></tr>` : ''}
-        <tr><td>Blast Time</td><td>${actions.escapeHtml(ct.blast_time) || '-'}</td></tr>
+        <tr><td>Blast Time</td><td>${actions.escapeHtml(actions.stripTimezoneLabel(ct.blast_time)) || '-'}</td></tr>
         <tr><td>Jumlah Impression</td><td>${actions.escapeHtml(ct.impression) || '-'}</td></tr>
       `;
 
