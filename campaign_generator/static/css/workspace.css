@@ -115,6 +115,9 @@ body.role-sales .workspace-content .main-grid { grid-template-columns: 1fr; max-
 .workspace-content .preview-empty { display: flex; justify-content: center; align-items: center; min-height: 270px; padding: 40px 30px; border: 1px dashed #cbd6e2; border-radius: 4px; background: #f8fafd; color: #64748b; font-size: 13px; line-height: 1.8; }
 .workspace-content .preview-actions { border-top: 1px solid var(--line); padding-top: 18px; }
 .workspace-content .content-section { background: #fbfcfe; border-color: var(--line); border-radius: 5px; }
+.workspace-content .kv-dropzone { padding: 10px 12px; border: 1.5px dashed #cbd5e1; border-radius: 7px; background: #fff; transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.workspace-content .kv-dropzone.is-dragover { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(29, 113, 185, 0.14); }
+.workspace-content .kv-dropzone.is-dragover .field-hint { color: var(--accent); font-weight: 600; }
 .workspace-content .info-box { color: #1e4b75; background: var(--accent-soft); border-color: var(--accent-border); line-height: 1.7; }
 .skip-link { position: fixed; top: 8px; left: 8px; transform: translateY(-200%); z-index: 100; background: var(--accent); color: white; padding: 10px 16px; }
 .skip-link:focus { transform: none; }

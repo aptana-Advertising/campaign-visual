@@ -164,15 +164,15 @@ export class WhatsappController {
     actions.syncKeyVisualDownloadBtn?.(sec.querySelector('.wl-downloadKeyVisualBtn'), sec.querySelector('.wl-keyVisual')?.value?.trim() || '', false);
   }
 
-  async handleWlKeyVisualFile(fileInput) {
-    const file = fileInput && fileInput.files && fileInput.files[0];
+  async handleWlKeyVisualFile(fileInput, droppedFile) {
+    const file = droppedFile || (fileInput && fileInput.files && fileInput.files[0]);
     if (!file) return;
-    if (file.type && !file.type.startsWith('image/')) {
+    if (!actions.isImageFile(file)) {
       alert('Pilih file gambar (JPG, PNG, WEBP, dll).');
-      fileInput.value = '';
+      if (fileInput) fileInput.value = '';
       return;
     }
-    const sec = fileInput.closest('.wl-content-section');
+    const sec = fileInput ? fileInput.closest('.wl-content-section') : null;
     if (!sec) return;
     try {
       const dataUrl = await actions.readImageFileAsCompactDataUrl(file);
@@ -253,15 +253,15 @@ export class WhatsappController {
     actions.syncKeyVisualDownloadBtn?.(card.querySelector('.wc-downloadImageBtn'), card.querySelector('.wc-image')?.value?.trim() || '', false);
   }
 
-  async handleWlCardImageFile(fileInput) {
-    const file = fileInput && fileInput.files && fileInput.files[0];
+  async handleWlCardImageFile(fileInput, droppedFile) {
+    const file = droppedFile || (fileInput && fileInput.files && fileInput.files[0]);
     if (!file) return;
-    if (file.type && !file.type.startsWith('image/')) {
+    if (!actions.isImageFile(file)) {
       alert('Pilih file gambar (JPG, PNG, WEBP, dll).');
-      fileInput.value = '';
+      if (fileInput) fileInput.value = '';
       return;
     }
-    const card = fileInput.closest('.wl-card');
+    const card = fileInput ? fileInput.closest('.wl-card') : null;
     if (!card) return;
     try {
       const dataUrl = await actions.readImageFileAsCompactDataUrl(file);
@@ -315,7 +315,7 @@ export class WhatsappController {
         </div>
 
         <div class="wl-reguler-fields" style="display:${format === 'Reguler' ? 'block' : 'none'};">
-          <div class="field">
+          <div class="field kv-dropzone" data-kv-kind="wl">
             <label>Key Visual</label>
             <input type="url" class="wl-keyVisual" placeholder="https://example.com/image.jpg" value="${isDataUrl ? '' : actions.escapeAttr(rawKeyVisual)}" oninput="onWlKeyVisualUrlInput(this)">
             <input type="hidden" class="wl-keyVisualDataUrl" value="${isDataUrl ? actions.escapeAttr(rawKeyVisual) : ''}">
@@ -323,7 +323,7 @@ export class WhatsappController {
               <input type="file" class="wl-keyVisualFile" accept="image/*" style="display:none;" onchange="handleWlKeyVisualFile(this)">
               <button type="button" class="icon-btn wl-uploadKeyVisualBtn" onclick="triggerWlKeyVisualUpload(this)">📷 Upload Gambar</button>
               <button type="button" class="icon-btn wl-downloadKeyVisualBtn" onclick="downloadWlKeyVisual(this)" ${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawKeyVisual) ? '' : 'disabled style="opacity:0.5; cursor:not-allowed;"'} title="${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawKeyVisual) ? 'Download gambar yang tersimpan di Google Drive' : 'Aktif setelah gambar tersimpan valid di folder Google Drive'}">⬇ Download Gambar</button>
-              <span class="field-hint" style="margin:0;">atau tempel URL gambar di atas</span>
+              <span class="field-hint" style="margin:0;">drag &amp; drop gambar ke area ini, atau tempel URL di atas</span>
             </div>
             <div class="wl-keyVisualUploadPreview" style="display:${isDataUrl ? 'flex' : 'none'}; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid #dde3ea; border-radius:6px; background:#f8fafc;">
               <img class="wl-keyVisualThumb" src="${isDataUrl ? actions.escapeAttr(rawKeyVisual) : ''}" alt="Preview Key Visual" style="width:48px; height:48px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
@@ -519,7 +519,7 @@ export class WhatsappController {
           </div>
         </div>
 
-        <div class="field">
+        <div class="field kv-dropzone" data-kv-kind="wl-card">
           <label>Campaign Image (URL)</label>
           <input type="url" class="wc-image" placeholder="https://example.com/image.jpg" value="${isDataUrl ? '' : actions.escapeAttr(rawImage)}" oninput="onWlCardImageUrlInput(this)">
           <input type="hidden" class="wc-imageDataUrl" value="${isDataUrl ? actions.escapeAttr(rawImage) : ''}">
@@ -527,7 +527,7 @@ export class WhatsappController {
             <input type="file" class="wc-imageFile" accept="image/*" style="display:none;" onchange="handleWlCardImageFile(this)">
             <button type="button" class="icon-btn wc-uploadImageBtn" onclick="triggerWlCardImageUpload(this)">📷 Upload Gambar</button>
             <button type="button" class="icon-btn wc-downloadImageBtn" onclick="downloadWlCardImage(this)" ${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawImage) ? '' : 'disabled style="opacity:0.5; cursor:not-allowed;"'} title="${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawImage) ? 'Download gambar yang tersimpan di Google Drive' : 'Aktif setelah gambar tersimpan valid di folder Google Drive'}">⬇ Download Gambar</button>
-            <span class="field-hint" style="margin:0;">atau tempel URL gambar di atas</span>
+            <span class="field-hint" style="margin:0;">drag &amp; drop gambar ke area ini, atau tempel URL di atas</span>
           </div>
           <div class="wc-imageUploadPreview" style="display:${isDataUrl ? 'flex' : 'none'}; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid #dde3ea; border-radius:6px; background:#f8fafc;">
             <img class="wc-imageThumb" src="${isDataUrl ? actions.escapeAttr(rawImage) : ''}" alt="Preview Campaign Image" style="width:48px; height:48px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">

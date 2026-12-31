@@ -485,6 +485,12 @@ export class FormController {
     }
   }
 
+  isImageFile(file) {
+    if (!file) return false;
+    if (file.type) return file.type.startsWith('image/');
+    return /\.(jpe?g|png|webp|gif|bmp|svg|avif)$/i.test(file.name || '');
+  }
+
   readImageFileAsCompactDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

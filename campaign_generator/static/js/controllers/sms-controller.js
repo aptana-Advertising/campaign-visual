@@ -38,7 +38,7 @@ export class SmsController {
           </div>
         </div>
 
-        <div class="field">
+        <div class="field kv-dropzone" data-kv-kind="sms">
           <label>Key Visual</label>
           <input type="url" class="cc-urlKeyVisual" placeholder="https://example.com/image.jpg" value="${isDataUrl ? '' : actions.escapeAttr(rawKeyVisual)}" oninput="onSmsKeyVisualUrlInput(this)">
           <input type="hidden" class="cc-keyVisualDataUrl" value="${isDataUrl ? actions.escapeAttr(rawKeyVisual) : ''}">
@@ -46,7 +46,7 @@ export class SmsController {
             <input type="file" class="cc-keyVisualFile" accept="image/*" style="display:none;" onchange="handleSmsKeyVisualFile(this)">
             <button type="button" class="icon-btn cc-uploadKeyVisualBtn" onclick="triggerSmsKeyVisualUpload(this)">📷 Upload Gambar</button>
             <button type="button" class="icon-btn cc-downloadKeyVisualBtn" onclick="downloadSmsKeyVisual(this)" ${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawKeyVisual) ? '' : 'disabled style="opacity:0.5; cursor:not-allowed;"'} title="${!isDataUrl && actions.isSavedDriveKeyVisualUrl?.(rawKeyVisual) ? 'Download gambar yang tersimpan di Google Drive' : 'Aktif setelah gambar tersimpan valid di folder Google Drive'}">⬇ Download Gambar</button>
-            <span class="field-hint" style="margin:0;">atau tempel URL gambar di atas</span>
+            <span class="field-hint" style="margin:0;">drag &amp; drop gambar ke area ini, atau tempel URL di atas</span>
           </div>
           <div class="cc-keyVisualUploadPreview" style="display:${isDataUrl ? 'flex' : 'none'}; align-items:center; gap:10px; margin-top:8px; padding:8px; border:1px solid #dde3ea; border-radius:6px; background:#f8fafc;">
             <img class="cc-keyVisualThumb" src="${isDataUrl ? actions.escapeAttr(rawKeyVisual) : ''}" alt="Preview Key Visual" style="width:48px; height:48px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
@@ -196,15 +196,15 @@ export class SmsController {
     actions.syncKeyVisualDownloadBtn?.(section.querySelector('.cc-downloadKeyVisualBtn'), section.querySelector('.cc-urlKeyVisual')?.value?.trim() || '', false);
   }
 
-  async handleSmsKeyVisualFile(fileInput) {
-    const file = fileInput && fileInput.files && fileInput.files[0];
+  async handleSmsKeyVisualFile(fileInput, droppedFile) {
+    const file = droppedFile || (fileInput && fileInput.files && fileInput.files[0]);
     if (!file) return;
-    if (file.type && !file.type.startsWith('image/')) {
+    if (!actions.isImageFile(file)) {
       alert('Pilih file gambar (JPG, PNG, WEBP, dll).');
-      fileInput.value = '';
+      if (fileInput) fileInput.value = '';
       return;
     }
-    const section = fileInput.closest('.content-section');
+    const section = fileInput ? fileInput.closest('.content-section') : null;
     if (!section) return;
     try {
       const dataUrl = await actions.readImageFileAsCompactDataUrl(file);

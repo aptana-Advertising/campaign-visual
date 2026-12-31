@@ -1085,3 +1085,52 @@ def test_qc_regressions_all_platforms(page):
     assert page.evaluate("() => formatPeriod('01/01/2027', '')") == "01/01/2027"
     assert page.evaluate("() => escapeAttr('a & \"b\" \\'c\\' <d>')") == "a &amp; &quot;b&quot; &#39;c&#39; &lt;d&gt;"
     assert not page.errors, page.errors
+
+
+def test_key_visual_drag_and_drop_all_upload_slots(page):
+    from pathlib import Path
+    import base64
+
+    png_b64 = base64.b64encode(Path("campaign_generator/static/pdf/favicon.png").read_bytes()).decode("ascii")
+
+    def simulate_drop(selector, filename, mime_type, content_b64):
+        page.evaluate("""({ selector, filename, mimeType, contentB64 }) => {
+            const zone = document.querySelector(selector);
+            if (!zone) throw new Error('Missing dropzone: ' + selector);
+            const bin = atob(contentB64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const file = new File([bytes], filename, { type: mimeType });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            zone.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            if (!zone.classList.contains('is-dragover')) throw new Error('Expected is-dragover class');
+            zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            if (zone.classList.contains('is-dragover')) throw new Error('Expected is-dragover cleared after drop');
+        }""", {"selector": selector, "filename": filename, "mimeType": mime_type, "contentB64": content_b64})
+
+    # 1. Kuponku SMS: non-image rejected, valid PNG accepted
+    page.locator("#btn-kuponku-sms").click()
+    simulate_drop("#content-section-1 .kv-dropzone", "notes.txt", "text/plain", base64.b64encode(b"hi").decode("ascii"))
+    assert any("gambar" in d.lower() for d in page.dialogs), page.dialogs
+    page.dialogs.clear()
+
+    simulate_drop("#content-section-1 .kv-dropzone", "sms-drag.png", "image/png", png_b64)
+    page.wait_for_function("() => document.querySelector('#content-section-1 .cc-keyVisualDataUrl').value.startsWith('data:image/')")
+    assert page.locator("#content-section-1 .cc-keyVisualFileName").inner_text() == "sms-drag.png"
+    assert page.locator("#content-section-1 .cc-keyVisualUploadPreview").is_visible()
+
+    # 2. WhatsApp Reguler: valid PNG accepted
+    page.locator("#btn-whatsapp-lba").click()
+    page.locator("#wlFormatSelect").select_option("Reguler")
+    simulate_drop("#wl-content-section-1 .kv-dropzone[data-kv-kind='wl']", "wa-drag.png", "image/png", png_b64)
+    page.wait_for_function("() => document.querySelector('#wl-content-section-1 .wl-keyVisualDataUrl').value.startsWith('data:image/')")
+    assert page.locator("#wl-content-section-1 .wl-keyVisualFileName").inner_text() == "wa-drag.png"
+
+    # 3. WhatsApp Carrousel Card: valid PNG accepted
+    page.locator("#wlFormatSelect").select_option("Carrousel")
+    simulate_drop("#wl-content-section-1 .kv-dropzone[data-kv-kind='wl-card']", "card-drag.png", "image/png", png_b64)
+    page.wait_for_function("() => document.querySelector('#wl-content-section-1 .wc-imageDataUrl').value.startsWith('data:image/')")
+    assert page.locator("#wl-content-section-1 .wc-imageFileName").inner_text() == "card-drag.png"
+    assert not page.dialogs, page.dialogs
+    assert not page.errors, page.errors

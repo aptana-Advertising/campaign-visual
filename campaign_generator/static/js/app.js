@@ -88,6 +88,52 @@ class CampaignApplication {
       else if (k === 'i') { e.preventDefault(); actions.waFormat(t, '_'); }
     });
 
+    const clearAllDropHighlights = () => {
+      document.querySelectorAll('.kv-dropzone.is-dragover').forEach(el => el.classList.remove('is-dragover'));
+    };
+    const isFileDrag = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+    document.addEventListener('dragenter', (e) => {
+      const zone = e.target && e.target.closest ? e.target.closest('.kv-dropzone') : null;
+      if (!zone || !isFileDrag(e)) return;
+      e.preventDefault();
+      zone.classList.add('is-dragover');
+    });
+    document.addEventListener('dragover', (e) => {
+      const zone = e.target && e.target.closest ? e.target.closest('.kv-dropzone') : null;
+      if (!zone || !isFileDrag(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      zone.classList.add('is-dragover');
+    });
+    document.addEventListener('dragleave', (e) => {
+      const zone = e.target && e.target.closest ? e.target.closest('.kv-dropzone') : null;
+      if (!zone) return;
+      if (!e.relatedTarget || !zone.contains(e.relatedTarget)) {
+        zone.classList.remove('is-dragover');
+      }
+    });
+    document.addEventListener('dragend', clearAllDropHighlights);
+    document.addEventListener('drop', (e) => {
+      const zone = e.target && e.target.closest ? e.target.closest('.kv-dropzone') : null;
+      if (!zone) {
+        clearAllDropHighlights();
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.remove('is-dragover');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      const kind = zone.dataset.kvKind;
+      if (kind === 'sms') {
+        actions.handleSmsKeyVisualFile(zone.querySelector('.cc-keyVisualFile'), file);
+      } else if (kind === 'wl') {
+        actions.handleWlKeyVisualFile(zone.querySelector('.wl-keyVisualFile'), file);
+      } else if (kind === 'wl-card') {
+        actions.handleWlCardImageFile(zone.querySelector('.wc-imageFile'), file);
+      }
+    });
+
     actions.initUserRole();
     let initialTab = 'performax';
     try {
