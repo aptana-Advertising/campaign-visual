@@ -2,20 +2,27 @@
  * Google Apps Script backend untuk Campaign Generator (Kuponku).
  * Pasang di spreadsheet: Extensions -> Apps Script -> tempel ke Code.gs.
  *
- * Spreadsheet target:
- * https://docs.google.com/spreadsheets/d/1zDE6dlQmKZrlPoc2bUTDmDyssULYCoB_d9eHr4uigYI/edit
+ * Struktur Google Drive otomatis (di folder induk tempat Spreadsheet disimpan):
+ * <Folder Root>/
+ *   ├── <File Spreadsheet>
+ *   ├── key_visual/<Nama Brand>/<Bulan Tahun>/
+ *   └── CV/<Nama Brand>/<Campaign Period>/
  */
 
 const CONFIG = {
-  SPREADSHEET_ID: '1zDE6dlQmKZrlPoc2bUTDmDyssULYCoB_d9eHr4uigYI',
+  // Kosongkan ('') agar otomatis memakai spreadsheet tempat Apps Script ini terpasang.
+  // Isi ID spreadsheet hanya jika script dibuat standalone (tidak lewat Extensions -> Apps Script).
+  SPREADSHEET_ID: '',
   SHEET_NAME: 'History',
   BRANDLIST_SHEET_NAME: 'Brandlist',
-  DRIVE_FOLDER_NAME: 'Campaign Generator PDFs',
-  // Opsional: isi ID folder Drive tertentu jika tidak ingin auto-create di root Drive.
-  DRIVE_FOLDER_ID: '',
-  KEY_VISUAL_ROOT_NAME: 'campaign_visual',
-  // Opsional: isi ID folder campaign_visual jika sudah ada di Shared Drive / subfolder tertentu.
-  KEY_VISUAL_ROOT_ID: '',
+  // Kosongkan ('') agar otomatis memakai folder induk tempat file Spreadsheet berada.
+  // Isi ID folder root secara eksplisit jika ingin menentukan folder lain.
+  ROOT_FOLDER_ID: '',
+  // Fallback nama folder root jika file Spreadsheet masih ditaruh langsung di root My Drive.
+  ROOT_FOLDER_NAME: 'campaign_visual',
+  // Nama subfolder di dalam folder root.
+  KEY_VISUAL_FOLDER_NAME: 'key_visual',
+  CV_FOLDER_NAME: 'CV',
 };
 
 const HEADERS = [
@@ -84,11 +91,22 @@ function doPost(e) {
   }
 }
 
+function getSpreadsheet_() {
+  if (CONFIG.SPREADSHEET_ID) {
+    return SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  }
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (!active) {
+    throw new Error('Spreadsheet aktif tidak ditemukan. Pasang script dari Extensions -> Apps Script di spreadsheet, atau isi CONFIG.SPREADSHEET_ID.');
+  }
+  return active;
+}
+
 function addBrand_(brand) {
   if (!brand || !brand.name || !brand.mid) {
     return { success: false, error: 'Nama Brand dan MID wajib diisi.' };
   }
-  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  const ss = getSpreadsheet_();
   let sheet = ss.getSheetByName(CONFIG.BRANDLIST_SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG.BRANDLIST_SHEET_NAME);
@@ -117,7 +135,7 @@ function addBrand_(brand) {
     brand.masking || brand.display || brand.name || '',
   ]]);
   try {
-    getOrCreateSubfolder_(getKeyVisualRootFolder_(), brand.name);
+    ensureBrandFolders_(brand.name);
   } catch (err) {
     // Jangan gagalkan penambahan brand jika pembuatan folder Drive terkendala izin.
   }
@@ -125,7 +143,7 @@ function addBrand_(brand) {
 }
 
 function getHistorySheet_() {
-  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  const ss = getSpreadsheet_();
   let sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
   if (!sheet) {
     sheet = ss.insertSheet(CONFIG.SHEET_NAME);
@@ -139,13 +157,49 @@ function getHistorySheet_() {
   return sheet;
 }
 
-function getDriveFolder_() {
-  if (CONFIG.DRIVE_FOLDER_ID) {
-    return DriveApp.getFolderById(CONFIG.DRIVE_FOLDER_ID);
+function getRootFolder_() {
+  if (CONFIG.ROOT_FOLDER_ID) {
+    return DriveApp.getFolderById(CONFIG.ROOT_FOLDER_ID);
   }
-  const folders = DriveApp.getFoldersByName(CONFIG.DRIVE_FOLDER_NAME);
-  if (folders.hasNext()) return folders.next();
-  return DriveApp.createFolder(CONFIG.DRIVE_FOLDER_NAME);
+  const myDriveRootId = DriveApp.getRootFolder().getId();
+  try {
+    const ss = getSpreadsheet_();
+    const ssFile = DriveApp.getFileById(ss.getId());
+    const parents = ssFile.getParents();
+    if (parents.hasNext()) {
+      const parent = parents.next();
+      if (parent.getId() !== myDriveRootId) {
+        return parent;
+      }
+    }
+  } catch (err) {
+    // Fallback ke folder ROOT_FOLDER_NAME di My Drive jika parent tidak bisa diakses.
+  }
+  return getOrCreateSubfolder_(DriveApp.getRootFolder(), CONFIG.ROOT_FOLDER_NAME);
+}
+
+function getKeyVisualRootFolder_() {
+  return getOrCreateSubfolder_(getRootFolder_(), CONFIG.KEY_VISUAL_FOLDER_NAME);
+}
+
+function getCvRootFolder_() {
+  return getOrCreateSubfolder_(getRootFolder_(), CONFIG.CV_FOLDER_NAME);
+}
+
+function ensureBrandFolders_(brandName) {
+  const cleanBrand = sanitizeFolderName_(brandName);
+  if (!cleanBrand) return null;
+  const kvFolder = getOrCreateSubfolder_(getKeyVisualRootFolder_(), cleanBrand);
+  const cvFolder = getOrCreateSubfolder_(getCvRootFolder_(), cleanBrand);
+  return { kvFolder: kvFolder, cvFolder: cvFolder };
+}
+
+function formatCampaignPeriodFolder_(rawPeriod) {
+  let text = String(rawPeriod || '').trim();
+  if (!text || text === '-') return 'Tanpa Periode';
+  // Rapikan tanggal format DD/MM/YYYY agar menjadi DD-MM-YYYY di nama folder.
+  text = text.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, '$1-$2-$3');
+  return sanitizeFolderName_(text) || 'Tanpa Periode';
 }
 
 function sanitizeFolderName_(name) {
@@ -170,11 +224,14 @@ function getOrCreateSubfolder_(parent, rawName) {
   return parent.createFolder(target);
 }
 
-function getKeyVisualRootFolder_() {
-  if (CONFIG.KEY_VISUAL_ROOT_ID) {
-    return DriveApp.getFolderById(CONFIG.KEY_VISUAL_ROOT_ID);
+function listFolderNamesMap_(parent) {
+  const map = {};
+  const iter = parent.getFolders();
+  while (iter.hasNext()) {
+    const f = iter.next();
+    map[String(f.getName() || '').trim().toLowerCase()] = true;
   }
-  return getOrCreateSubfolder_(DriveApp.getRootFolder(), CONFIG.KEY_VISUAL_ROOT_NAME);
+  return map;
 }
 
 function uploadKeyVisual_(payload) {
@@ -198,9 +255,10 @@ function uploadKeyVisual_(payload) {
   }
 
   const cleanBase64 = rawBase64.replace(/^data:image\/[^;]+;base64,/i, '').trim();
-  const rootFolder = getKeyVisualRootFolder_();
-  const brandFolder = getOrCreateSubfolder_(rootFolder, brandName);
+  const kvRootFolder = getKeyVisualRootFolder_();
+  const brandFolder = getOrCreateSubfolder_(kvRootFolder, brandName);
   const monthFolder = getOrCreateSubfolder_(brandFolder, periodMonth);
+  const folderPath = CONFIG.KEY_VISUAL_FOLDER_NAME + '/' + brandName + '/' + periodMonth;
 
   // Jika sourceUrl sudah berupa file Drive di dalam subfolder bulan yang sama, jangan duplikasi.
   const sourceDriveFileId = String(payload.sourceDriveFileId || '').trim();
@@ -216,7 +274,7 @@ function uploadKeyVisual_(payload) {
             fileId: sourceDriveFileId,
             url: 'https://drive.google.com/file/d/' + sourceDriveFileId + '/view',
             directUrl: 'https://drive.google.com/thumbnail?id=' + sourceDriveFileId + '&sz=w1600',
-            folderPath: CONFIG.KEY_VISUAL_ROOT_NAME + '/' + brandName + '/' + periodMonth,
+            folderPath: folderPath,
           };
         }
       }
@@ -241,28 +299,43 @@ function uploadKeyVisual_(payload) {
     fileId: fileId,
     url: 'https://drive.google.com/file/d/' + fileId + '/view',
     directUrl: 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600',
-    folderPath: CONFIG.KEY_VISUAL_ROOT_NAME + '/' + brandName + '/' + periodMonth,
+    folderPath: folderPath,
   };
 }
 
 /**
  * Jalankan fungsi ini sekali dari editor Apps Script (pilih "createAllBrandFolders" -> Run)
- * untuk membuat subfolder semua brand yang ada di sheet Brandlist di dalam folder campaign_visual.
- * Brand yang subfoldernya sudah ada akan otomatis dilewati (case-insensitive).
+ * untuk membuat folder key_visual & CV serta subfolder semua brand dari sheet Brandlist
+ * di dalam folder root yang sama dengan Spreadsheet.
+ * Folder brand yang sudah ada otomatis dilewati (case-insensitive).
  */
 function createAllBrandFolders() {
-  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  const ss = getSpreadsheet_();
+  const rootFolder = getRootFolder_();
+  const kvRoot = getOrCreateSubfolder_(rootFolder, CONFIG.KEY_VISUAL_FOLDER_NAME);
+  const cvRoot = getOrCreateSubfolder_(rootFolder, CONFIG.CV_FOLDER_NAME);
+
   const sheet = ss.getSheetByName(CONFIG.BRANDLIST_SHEET_NAME);
   if (!sheet) {
-    const res = { success: false, error: 'Sheet "' + CONFIG.BRANDLIST_SHEET_NAME + '" tidak ditemukan.' };
+    const res = {
+      success: false,
+      rootFolder: rootFolder.getName(),
+      error: 'Sheet "' + CONFIG.BRANDLIST_SHEET_NAME + '" tidak ditemukan.',
+    };
     Logger.log(JSON.stringify(res));
     return res;
   }
 
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) {
-    const res = { success: true, created: 0, skipped: 0, createdBrands: [] };
-    Logger.log(JSON.stringify(res));
+    const res = {
+      success: true,
+      rootFolder: rootFolder.getName(),
+      keyVisual: { created: 0, skipped: 0 },
+      cv: { created: 0, skipped: 0 },
+      createdBrands: [],
+    };
+    Logger.log(JSON.stringify(res, null, 2));
     return res;
   }
 
@@ -278,18 +351,15 @@ function createAllBrandFolders() {
   }
 
   const brandValues = sheet.getRange(2, brandColIdx + 1, lastRow - 1, 1).getValues();
-  const rootFolder = getKeyVisualRootFolder_();
-
-  const existingFolders = {};
-  const iter = rootFolder.getFolders();
-  while (iter.hasNext()) {
-    const f = iter.next();
-    existingFolders[String(f.getName() || '').trim().toLowerCase()] = true;
-  }
+  const existingKv = listFolderNamesMap_(kvRoot);
+  const existingCv = listFolderNamesMap_(cvRoot);
 
   const seen = {};
   const createdBrands = [];
-  let skipped = 0;
+  let kvCreated = 0;
+  let kvSkipped = 0;
+  let cvCreated = 0;
+  let cvSkipped = 0;
 
   for (let i = 0; i < brandValues.length; i++) {
     const name = sanitizeFolderName_(brandValues[i][0]);
@@ -298,20 +368,33 @@ function createAllBrandFolders() {
     if (seen[key]) continue;
     seen[key] = true;
 
-    if (existingFolders[key]) {
-      skipped++;
-      continue;
+    let addedHere = false;
+    if (existingKv[key]) {
+      kvSkipped++;
+    } else {
+      kvRoot.createFolder(name);
+      existingKv[key] = true;
+      kvCreated++;
+      addedHere = true;
     }
 
-    rootFolder.createFolder(name);
-    existingFolders[key] = true;
-    createdBrands.push(name);
+    if (existingCv[key]) {
+      cvSkipped++;
+    } else {
+      cvRoot.createFolder(name);
+      existingCv[key] = true;
+      cvCreated++;
+      addedHere = true;
+    }
+
+    if (addedHere) createdBrands.push(name);
   }
 
   const summary = {
     success: true,
-    created: createdBrands.length,
-    skipped: skipped,
+    rootFolder: rootFolder.getName(),
+    keyVisual: { created: kvCreated, skipped: kvSkipped },
+    cv: { created: cvCreated, skipped: cvSkipped },
     createdBrands: createdBrands,
   };
   Logger.log(JSON.stringify(summary, null, 2));
@@ -319,20 +402,26 @@ function createAllBrandFolders() {
 }
 
 function savePdfToDrive_(pdfBase64, pdfFilename, campaignData) {
-  if (!pdfBase64) return { pdfLink: '', fileId: '' };
+  if (!pdfBase64) return { pdfLink: '', fileId: '', folderPath: '' };
 
   const cleanBase64 = String(pdfBase64).replace(/^data:application\/pdf;base64,/, '');
   const bytes = Utilities.base64Decode(cleanBase64);
+  const brandName = sanitizeFolderName_(campaignData && campaignData.brand_name) || 'Tanpa Brand';
+  const periodFolderName = formatCampaignPeriodFolder_(campaignData && campaignData.campaign_period);
   const fallbackName =
-    ((campaignData && campaignData.brand_name) || 'campaign') +
+    brandName +
     ' - ' +
     ((campaignData && campaignData.campaign_type) || 'brief') +
     '.pdf';
   const filename = pdfFilename || fallbackName;
 
-  const folder = getDriveFolder_();
+  const cvRoot = getCvRootFolder_();
+  const brandFolder = getOrCreateSubfolder_(cvRoot, brandName);
+  const periodFolder = getOrCreateSubfolder_(brandFolder, periodFolderName);
+  const folderPath = CONFIG.CV_FOLDER_NAME + '/' + brandName + '/' + periodFolderName;
+
   const blob = Utilities.newBlob(bytes, 'application/pdf', filename);
-  const file = folder.createFile(blob);
+  const file = periodFolder.createFile(blob);
 
   try {
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
@@ -343,6 +432,7 @@ function savePdfToDrive_(pdfBase64, pdfFilename, campaignData) {
   return {
     pdfLink: file.getUrl(),
     fileId: file.getId(),
+    folderPath: folderPath,
   };
 }
 
